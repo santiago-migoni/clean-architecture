@@ -63,7 +63,7 @@ for (const v of scan.violations) {
 }
 for (const c of cycles.cycles) console.log(`\n  ✗ cycle ${c.cycle}\n    Fix: ${c.fix}`);
 console.log(
-  `\n${scan.violations.length} violation(s) (layers ${s.layerViolations}, modules ${s.crossModuleViolations}, SQL ${s.sqlViolations}, config ${s.configViolations}, i18n ${s.i18nViolations}), ` +
+  `\n${scan.violations.length} violation(s) (layers ${s.layerViolations}, modules ${s.crossModuleViolations}, SQL ${s.sqlViolations}, config ${s.configViolations}, i18n ${s.i18nViolations}, delivery ${s.deliveryViolations}), ` +
   `${cycles.cyclesFound} cycle(s), ${scan.warnings.length} warning(s).`
 );
 process.exit(code);

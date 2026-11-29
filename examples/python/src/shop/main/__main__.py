@@ -15,4 +15,4 @@ OUTBOX_RETRY_SECONDS = 5
 if __name__ == "__main__":
     config = load_config(os.environ)  # a wrong setting stops here, before anything starts
     app = create_app(config.db_path, outbox_retry_seconds=OUTBOX_RETRY_SECONDS)
-    uvicorn.run(app, host="127.0.0.1", port=config.port)
+    uvicorn.run(app, host="0.0.0.0", port=config.port)  # every interface, like the other examples (a container needs it)

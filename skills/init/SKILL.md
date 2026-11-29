@@ -158,4 +158,4 @@ After creating files, verify:
 After creating all files, provide a summary table showing:
 - Each module and layer, and what was created
 - The dependency map for this specific project (layers and modules)
-- Next steps (e.g., "run `/clean-architecture:entity <module>/Order` to create your first entity")
+- Next steps (e.g., "run `/clean-architecture:entity <module>/Order` to create your first entity"; when the app has an entry point to ship, `/clean-architecture:deploy` creates the `Dockerfile`, `.dockerignore` and `compose.yaml` at the project root — never during the scaffold)

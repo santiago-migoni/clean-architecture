@@ -144,12 +144,17 @@ SQL is found in `.sql` files and in string literals of code that start like a st
 - **`i18n-placement`** — `domain/`, `application/` or `shared/` importing an i18n library (`i18next`, `react-intl`, `@formatjs/intl`, `vue-i18n`, `@lingui/core`, `gettext`, `babel`, `fluent`, `go-i18n`, `golang.org/x/text/message`). A Go `_test.go` file is not reported. Severity of the layer it is in.
 - Beyond the scan, read the inner layers for **text meant for users**: an error message shown to the client as it is, a label built in a use case. Business code returns codes (a reason, a status); the presenter or controller turns them into text for the request's locale.
 
+### Step 4e: Delivery
+
+- **`delivery-placement`** — a build or deployment file inside the code root (`src/`, `internal/`, `src/<package>/`): a `Dockerfile` (or `Dockerfile.<x>`, `<x>.Dockerfile`), a `Containerfile`, a `compose.yaml` or `docker-compose*.yml`, a `kustomization.yaml` or a Helm `Chart.yaml`. Found by name, in any language. HIGH inside a module (a module must not know how it is delivered), MEDIUM elsewhere in the code.
+- The fix: move it to the project root (`Dockerfile`, `.dockerignore`, `compose.yaml`) or to `deploy/` (manifests). See the `deploy` skill.
+
 ### Step 5: Report All Violations
 
 For each violation:
 ```
 ARCHITECTURE RULE VIOLATION
-  Rule: dependency-rule | cross-module | published-contract | sql-placement | table-ownership | config-placement | i18n-placement
+  Rule: dependency-rule | cross-module | published-contract | sql-placement | table-ownership | config-placement | i18n-placement | delivery-placement
   Severity: CRITICAL | HIGH | MEDIUM
   File: <path>:<line>
   Module: <module>

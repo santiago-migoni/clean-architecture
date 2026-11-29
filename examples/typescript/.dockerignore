@@ -1,0 +1,6 @@
+# Only what the image runs: package files and src/. Never tests, docs, local data or secrets.
+*
+!package.json
+!package-lock.json
+!src/
+src/**/*.test.ts

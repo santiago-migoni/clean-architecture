@@ -52,6 +52,7 @@ its trigger holds — and the pieces that are absent are absent for a reason, wh
 | Translator + locale negotiation | `platform/i18n/` and `platform/web/` locale | finding a text, falling back to English, filling `{parameters}`; reading `Accept-Language` is an HTTP detail |
 | Catalogs | beside the adapter that writes the text: `customers` controllers, `orders` presenter, `platform/web` | each module owns its texts; a test in `main/` proves every catalog has every locale |
 | Configuration | `main/config` (Go: `bootstrap/settings.go`) | `DB_PATH` and `PORT` are read only by the entry point and validated once; a bad `PORT` stops the process at startup |
+| Image and local run | `Dockerfile` (stage `api`), `.dockerignore`, `compose.yaml` at each example's root | delivery is a detail, outside the code; one stage per entry point, no configuration in the image, data in a `/data` volume, non-root; CI builds each image and calls it (`scripts/smoke-image.sh`) |
 
 Absent on purpose:
 
@@ -59,6 +60,10 @@ Absent on purpose:
   Inventing one would teach the opposite of the rule.
 - **Input Port for `RegisterCustomer` and `PlaceOrder`**: only a controller of their own module calls them.
 - **Presenter for the customers use cases**: their answers need no formatting.
+- **A `migrate` entry point**: one replica on SQLite migrates at startup; a separate migration step pays off only with
+  several replicas.
+- **A `worker` entry point for the outbox relay**: the bus is in process, so the relay must run where the subscribers
+  are (the api); a worker pays off only with an external broker. The `deploy` skill shows both.
 
 ## Guards a happy-path test would miss
 

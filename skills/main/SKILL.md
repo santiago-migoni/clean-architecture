@@ -62,6 +62,8 @@ Where the composition root lives depends on the language (see "Language conventi
 
 The folder of per-module functions is never called `modules/`: that name is the business code.
 
+Each entry point is also an **image**: a named stage of the project's `Dockerfile` that starts it (see the `deploy` skill). Two entry points are added for operations rather than features: `migrate` (runs every module's migrations once and exits, when several replicas must not migrate at startup) and `worker` (drains the outboxes into an external broker, when the bus is not in process). Both are composition roots like the api: they read the configuration and build only what they run.
+
 **Before writing code, read the reference for the project's language.** Each one wires the `customers` and `orders` modules: one function per module that exposes its input ports, the composition root as a factory, the tiny entry point, and the test composition root:
 
 - [TypeScript / JavaScript](references/typescript.md) — also: wiring with a DI container
@@ -96,6 +98,7 @@ Different environments can have different composition roots. The **test composit
 - [ ] Module composition order has no cycles (A needs B's port ⇒ B is composed first, B does not need A).
 - [ ] Environment variables are read ONLY in main, once, by the entry point; the config module validates them and fails at startup (`ca_scan` reports `config-placement` anywhere else).
 - [ ] Each piece receives only the configuration values it uses, never the whole configuration object.
+- [ ] Each entry point is a stage of the `Dockerfile` at the project root; the image passes the configuration as environment variables and holds none of its own.
 - [ ] The locales the app speaks are declared here once; each module's controllers or presenters get a translator built from that module's catalog, and a test proves every catalog provides every locale.
 - [ ] The DI wiring is in one place — not scattered across the app.
 - [ ] A test composition root exists that swaps infrastructure for in-memory alternatives.

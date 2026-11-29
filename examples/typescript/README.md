@@ -16,6 +16,14 @@ npm test                            # 60 tests (36 unit tests need no DB and no 
 npm start                           # http://localhost:3000  (PORT and DB_PATH are optional)
 ```
 
+In a container (the `Dockerfile`, `.dockerignore` and `compose.yaml` at this folder's root; see the `deploy` skill):
+
+```bash
+docker compose up --build                           # http://localhost:3000, data in the shop-data volume
+docker build --target api -t shop-api .             # or the image alone: one stage per entry point
+docker run --rm -p 3000:3000 -e DB_PATH=/data/shop.db -v shop-data:/data shop-api
+```
+
 Requires Node 22.13+ (`node:sqlite` without a flag).
 
 ## Try it

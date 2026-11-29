@@ -4,9 +4,9 @@
  */
 import { existsSync, readFileSync } from 'fs';
 import { join, relative } from 'path';
-import { componentOf, detectLayer, fileImports, findViolations, toPosix } from './architecture.js';
+import { componentOf, detectLayer, fileImports, findDeliveryViolation, findViolations, isDeliveryFile, toPosix } from './architecture.js';
 import { PROFILES, profileFor, unsupportedLanguageOf } from './languages/index.js';
-import { tableOwnership, walkSource } from './project.js';
+import { tableOwnership, walkDelivery, walkSource } from './project.js';
 
 const walkSrc = walkSource;
 export const SUPPORTED_NAMES = PROFILES.map((p) => p.name).join(', ');
@@ -64,6 +64,12 @@ export function scanProject(root) {
     }
   }
 
+  // Build and deployment files: by name, anywhere in the project; inside the code they are reported.
+  for (const file of walkDelivery(root, isDeliveryFile)) {
+    const v = findDeliveryViolation(toPosix(relative(root, file)));
+    if (v) violations.push({ file: relative(root, file), ...v });
+  }
+
   const counts = { CRITICAL: 0, HIGH: 0, MEDIUM: 0 };
   for (const v of violations) counts[v.severity]++;
 
@@ -119,6 +125,7 @@ export function scanProject(root) {
       sqlViolations: byRule('sql-placement', 'table-ownership'),
       configViolations: byRule('config-placement'),
       i18nViolations: byRule('i18n-placement'),
+      deliveryViolations: byRule('delivery-placement'),
       tables: Object.fromEntries([...tables].map(([t, owners]) => [t, [...owners].sort().join(', ')])),
       critical: counts.CRITICAL,
       high: counts.HIGH,

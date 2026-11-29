@@ -11,7 +11,15 @@ python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
 PYTHONPATH=src lint-imports     # both architecture rules as import-linter contracts
 pytest                          # unit, integration and e2e tests
-python -m shop.main             # http://127.0.0.1:8000  (PORT and DB_PATH are optional)
+python -m shop.main             # http://localhost:8000  (PORT and DB_PATH are optional)
+```
+
+In a container (the `Dockerfile`, `.dockerignore` and `compose.yaml` at this folder's root; see the `deploy` skill):
+
+```bash
+docker compose up --build                           # http://localhost:8000, data in the shop-data volume
+docker build --target api -t shop-api .             # or the image alone: one stage per entry point
+docker run --rm -p 8000:8000 -e DB_PATH=/data/shop.db -v shop-data:/data shop-api
 ```
 
 ## Structure

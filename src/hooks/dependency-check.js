@@ -8,8 +8,8 @@
  */
 
 import { readFileSync, existsSync } from 'fs';
-import { join, relative, isAbsolute } from 'path';
-import { ALLOWED_LAYERS, detectLayer, detectModule, findViolations, srcDirForFile, toPosix } from '../lib/architecture.js';
+import { basename, dirname, join, relative, isAbsolute } from 'path';
+import { ALLOWED_LAYERS, detectLayer, detectModule, findDeliveryViolation, findViolations, isDeliveryFile, srcDirForFile, toPosix } from '../lib/architecture.js';
 import { profileFor } from '../lib/languages/index.js';
 import { tableOwnership, walkSource } from '../lib/project.js';
 
@@ -27,6 +27,29 @@ if (!filePath) {
 }
 
 if (!filePath || !existsSync(filePath)) process.exit(0);
+
+// A build or deployment file (Dockerfile, compose.yaml, a manifest) has no imports: what matters is where it is.
+// Its place is judged relative to the project root (the src/ folder's parent for a nested project).
+if (isDeliveryFile(basename(filePath))) {
+  const nested = srcDirForFile(toPosix(filePath));
+  const base = toPosix(nested ? dirname(nested) : projectDir || process.cwd());
+  const relToBase = relative(base, toPosix(filePath));
+  const v = relToBase.startsWith('..') || isAbsolute(relToBase) ? null : findDeliveryViolation(relToBase);
+  if (v) {
+    process.stderr.write([
+      '',
+      '⚠️  CLEAN ARCHITECTURE — ARCHITECTURE RULE VIOLATION',
+      `   File:  ${filePath}`,
+      '',
+      `   ✗ ${v.what} — ${v.message}`,
+      `     Fix: ${v.fix}`,
+      '',
+      '   Run /clean-architecture:deploy for where build and deployment files go.',
+      '',
+    ].join('\n'));
+  }
+  process.exit(0);
+}
 
 // Layers are detected relative to src/, never on the absolute path. Without a src/ folder
 // (e.g. a Python project rooted at app/ or lib/), the project root plays that role, exactly as

@@ -29,6 +29,24 @@ export function walkSource(dir) {
 }
 
 /**
+ * Build and deployment files (Dockerfile, compose.yaml, manifests) anywhere under `dir`, recognised by name.
+ * Dependencies, build output and hidden folders are skipped, as in walkSource.
+ */
+export function walkDelivery(dir, isDeliveryFile) {
+  const files = [];
+  if (!existsSync(dir)) return files;
+  for (const entry of readdirSync(dir)) {
+    if (entry.startsWith('.') || SKIP_DIRS.has(entry)) continue;
+    const full = join(dir, entry);
+    const lstat = lstatSync(full);
+    if (lstat.isSymbolicLink()) continue;
+    if (lstat.isDirectory()) files.push(...walkDelivery(full, isDeliveryFile));
+    else if (isDeliveryFile(entry)) files.push(full);
+  }
+  return files;
+}
+
+/**
  * table → owners: the modules (or "platform") whose files create it. A table has exactly one owner
  * when the project is healthy; findViolations reports a table created by two modules.
  * `read(file)` returns the file's content (the server passes its cache).
