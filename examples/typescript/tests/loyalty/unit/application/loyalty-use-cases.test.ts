@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { AwardPointsInteractor } from '@/modules/loyalty/application/interactors/award-points';
 import { GetPointsInteractor } from '@/modules/loyalty/application/interactors/get-points';
+import { AwardWelcomeBonusInteractor } from '@/modules/loyalty/application/interactors/award-welcome-bonus';
 import { AwardInMemoryRepository } from '@/modules/loyalty/infrastructure/gateways/in-memory/award-in-memory-repository';
 
 describe('loyalty use cases (in-memory repository, no DB)', () => {
@@ -20,6 +21,14 @@ describe('loyalty use cases (in-memory repository, no DB)', () => {
     await award.execute({ orderId: 'o-1', customerId: 'c-1', totalCents: 1000 });
     expect(await award.execute({ orderId: 'o-1', customerId: 'c-1', totalCents: 1000 })).toEqual({ awarded: false, points: 10 });
     expect(await awards.pointsOf('c-1')).toBe(10);
+  });
+
+  it('welcomes a customer once, however many times its event arrives, on top of its orders', async () => {
+    const welcome = new AwardWelcomeBonusInteractor(awards);
+    expect(await welcome.execute({ customerId: 'c-1' })).toEqual({ awarded: true, points: 10 });
+    expect(await welcome.execute({ customerId: 'c-1' })).toEqual({ awarded: false, points: 10 });
+    await new AwardPointsInteractor(awards).execute({ orderId: 'o-1', customerId: 'c-1', totalCents: 1750 });
+    expect(await awards.pointsOf('c-1')).toBe(27);
   });
 
   it('answers 0 points for a customer it never heard of', async () => {

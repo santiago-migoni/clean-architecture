@@ -3,6 +3,8 @@ package domain
 import (
 	"errors"
 	"testing"
+
+	"example.com/shop/internal/modules/orders/domain/events"
 )
 
 var line = Line{ProductID: "p-1", Quantity: 2, UnitPriceCents: 1250}
@@ -39,5 +41,19 @@ func TestACancelledOrderCannotBeCancelledAgain(t *testing.T) {
 	o, _ := Reconstitute("o-1", "c-1", []Line{line}, StatusCancelled)
 	if o.CanBeCancelled() {
 		t.Fatal("a cancelled order cannot be cancelled")
+	}
+}
+
+func TestANewOrderRecordsOrderPlacedOnceAndAReconstitutedOneRecordsNothing(t *testing.T) {
+	o, _ := NewOrder("o-1", "c-1", []Line{line})
+	got := o.PullEvents()
+	if len(got) != 1 || got[0] != (events.OrderPlaced{Type: "OrderPlaced", OrderID: "o-1", CustomerID: "c-1", TotalCents: 2500}) {
+		t.Fatalf("got %+v", got)
+	}
+	if again := o.PullEvents(); len(again) != 0 {
+		t.Fatalf("events are handed over once, got %+v", again)
+	}
+	if r, _ := Reconstitute("o-1", "c-1", []Line{line}, StatusPending); len(r.PullEvents()) != 0 {
+		t.Fatal("rebuilding from persistence records nothing")
 	}
 }

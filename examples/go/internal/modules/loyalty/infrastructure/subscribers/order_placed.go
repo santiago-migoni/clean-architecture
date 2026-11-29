@@ -1,7 +1,7 @@
 // Package subscribers holds the loyalty module's driving adapters for events, like controllers for requests: each
-// turns another module's integration event into loyalty's own request. Importing orders' PUBLISHED CONTRACT is the
-// second legal crossing between modules (the first is a call to another module's ports/input); orders never knows
-// that loyalty exists.
+// turns another module's integration event into loyalty's own request. Importing another module's PUBLISHED
+// CONTRACT (orders', customers') is the second legal crossing between modules (the first is a call to another
+// module's ports/input); the publisher never knows that loyalty exists.
 package subscribers
 
 import (

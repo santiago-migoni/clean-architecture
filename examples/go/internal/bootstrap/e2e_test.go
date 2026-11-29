@@ -8,26 +8,25 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
 	customersinput "example.com/shop/internal/modules/customers/application/ports/input"
-	customersinmemory "example.com/shop/internal/modules/customers/infrastructure/gateways/inmemory"
 	loyaltydomain "example.com/shop/internal/modules/loyalty/domain"
-	ordersgateways "example.com/shop/internal/modules/orders/infrastructure/gateways"
+	loyaltyinmemory "example.com/shop/internal/modules/loyalty/infrastructure/gateways/inmemory"
 	ordersinmemory "example.com/shop/internal/modules/orders/infrastructure/gateways/inmemory"
 	"example.com/shop/internal/platform/events"
-	"example.com/shop/internal/platform/web"
 )
 
 // The same HTTP scenarios against the PRODUCTION composition root (SQLite) and the TEST one (in-memory).
 func roots(t *testing.T) map[string]http.Handler {
-	production, conn, err := New(Config{DatabaseDSN: ":memory:", AuditLog: func(string) {}})
+	production, err := New(Config{DatabaseDSN: ":memory:", AuditLog: func(string) {}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { conn.Close() })
-	return map[string]http.Handler{"production": production, "in-memory": NewForTest().Handler}
+	t.Cleanup(func() { production.DB.Close() })
+	return map[string]http.Handler{"production": production.Handler, "in-memory": NewForTest().Handler}
 }
 
 func call(h http.Handler, method, path, body string) (int, map[string]any) {
@@ -118,84 +117,144 @@ func TestAnswersInTheLanguageOfAcceptLanguageAndInEnglishWhenItIsNotSpoken(t *te
 	}
 }
 
-func TestLoyaltyAwardsPointsForEachPlacedOrderThroughOrdersPublishedEvent(t *testing.T) {
+func TestLoyaltyGivesAWelcomeBonusAndAwardsPointsForEachPlacedOrderThroughThePublishedEvents(t *testing.T) {
 	for name, h := range roots(t) {
 		t.Run(name, func(t *testing.T) {
 			_, created := call(h, "POST", "/customers", `{"name":"Ada","email":"ada@example.com"}`)
 			id, _ := created["customerId"].(string)
-			if status, body := call(h, "GET", "/loyalty/"+id, ""); status != 200 || body["customerId"] != id || body["points"] != 0.0 {
-				t.Fatalf("before any order: %d %v", status, body)
+			if status, body := call(h, "GET", "/loyalty/"+id, ""); status != 200 || body["customerId"] != id || body["points"] != 10.0 {
+				t.Fatalf("after registering (welcome bonus): %d %v", status, body)
 			}
 			item := func(quantity, cents int) string {
 				return fmt.Sprintf(`{"productId":"p1","quantity":%d,"unitPriceCents":%d}`, quantity, cents)
 			}
 			call(h, "POST", "/orders", `{"customerId":"`+id+`","items":[`+item(3, 250)+`,`+item(1, 1000)+`]}`) // $17.50 → 17
-			call(h, "POST", "/orders", `{"customerId":"`+id+`","items":[`+item(2, 250)+`]}`)                   // $5.00 → 5
-			call(h, "POST", "/orders", `{"customerId":"`+id+`","items":[]}`)                                   // not placed: no points
-			if status, body := call(h, "GET", "/loyalty/"+id, ""); status != 200 || body["points"] != 22.0 {
+			if _, body := call(h, "GET", "/loyalty/"+id, ""); body["points"] != 27.0 {
+				t.Fatalf("after a $17.50 order: %v", body)
+			}
+			call(h, "POST", "/orders", `{"customerId":"`+id+`","items":[`+item(2, 250)+`]}`) // $5.00 → 5
+			call(h, "POST", "/orders", `{"customerId":"`+id+`","items":[]}`)                 // not placed: no points
+			if status, body := call(h, "GET", "/loyalty/"+id, ""); status != 200 || body["points"] != 32.0 {
 				t.Fatalf("after the orders: %d %v", status, body)
+			}
+			if _, body := call(h, "GET", "/loyalty/ghost", ""); body["points"] != 0.0 {
+				t.Fatalf("a customer loyalty never heard of: %v", body)
 			}
 		})
 	}
 }
 
-// brokenAwards is loyalty's repository failing on every call: loyalty breaks, and orders must not notice.
-type brokenAwards struct{}
-
-func (brokenAwards) Add(context.Context, *loyaltydomain.PointsAward) (bool, error) {
-	return false, errors.New("loyalty is down")
-}
-func (brokenAwards) PointsOf(context.Context, string) (int, error) {
-	return 0, errors.New("loyalty is down")
+// flakyAwards is loyalty's repository failing while down: loyalty breaks, and neither customers nor orders notice.
+type flakyAwards struct {
+	*loyaltyinmemory.AwardRepository
+	down bool
 }
 
-// The production wiring, on in-memory gateways and a broken loyalty: the order is placed and the failure reported.
-func TestAFailingSubscriberNeverFailsTheOrder(t *testing.T) {
+func (f *flakyAwards) Add(ctx context.Context, a *loyaltydomain.PointsAward) (bool, error) {
+	if f.down {
+		return false, errors.New("loyalty is down")
+	}
+	return f.AwardRepository.Add(ctx, a)
+}
+
+// The production wiring on in-memory gateways and a broken loyalty: the customer and the order are stored, the
+// failures reported, and once loyalty is back a later drain delivers the events the outboxes kept (at least once).
+func TestAFailingSubscriberNeverFailsTheOrderAndALaterDrainDeliversItsEvent(t *testing.T) {
 	var reported []string
-	bus := events.NewBus(func(err error, e events.Event) { reported = append(reported, e.EventType()+": "+err.Error()) })
-	customers := composeCustomers(customersinmemory.NewCustomerRepository(), newID, Locales[0])
-	orderEvents := ordersgateways.NewPublishedOrderEvents(publishOrderPlaced(bus))
-	makePlaceOrder := composeOrders(ordersinmemory.NewOrderRepository(), orderEvents, newID, customers.GetCustomer, Locales[0])
-	getPoints := composeLoyalty(brokenAwards{}, bus)
-	h := web.NewHandler(web.Handlers{RegisterCustomer: customers.RegisterCustomer, GetCustomer: customers.GetController, MakePlaceOrder: makePlaceOrder, GetPoints: getPoints}, Locales)
+	awards := &flakyAwards{AwardRepository: loyaltyinmemory.NewAwardRepository(), down: true}
+	app := newTestApp(awards, func(err error, e events.Event, gaveUp bool) {
+		reported = append(reported, fmt.Sprintf("%s gaveUp=%v: %v", e.EventType(), gaveUp, err))
+	})
+	h := app.Handler
 
 	_, created := call(h, "POST", "/customers", `{"name":"Ada","email":"ada@example.com"}`)
-	status, body := call(h, "POST", "/orders", `{"customerId":"`+created["customerId"].(string)+`","items":[{"productId":"p1","quantity":4,"unitPriceCents":250}]}`)
-	if status != 201 || body["statusLabel"] != "Pending" || len(reported) != 1 || !strings.HasPrefix(reported[0], "orders.order-placed.v1: ") {
-		t.Fatalf("got %d %v, reported %q", status, body, reported)
+	id := created["customerId"].(string)
+	status, body := call(h, "POST", "/orders", `{"customerId":"`+id+`","items":[{"productId":"p1","quantity":3,"unitPriceCents":250},{"productId":"p2","quantity":1,"unitPriceCents":1000}]}`)
+	if status != 201 || body["statusLabel"] != "Pending" || app.Orders.Count() != 1 {
+		t.Fatalf("the order was not placed: %d %v", status, body)
+	}
+	// Every commit drains every outbox: the order's drain retried the customer's event as well.
+	want := []string{"customers.customer-registered.v1", "customers.customer-registered.v1", "orders.order-placed.v1"}
+	if len(reported) != len(want) {
+		t.Fatalf("reported %q", reported)
+	}
+	for i, r := range reported {
+		if !strings.HasPrefix(r, want[i]+" gaveUp=false: ") || !strings.HasSuffix(r, "loyalty is down") {
+			t.Fatalf("reported %q", reported)
+		}
+	}
+	if _, body := call(h, "GET", "/loyalty/"+id, ""); body["points"] != 0.0 {
+		t.Fatalf("loyalty was down, yet: %v", body)
+	}
+
+	awards.down = false
+	app.Drain(context.Background())
+	if _, body := call(h, "GET", "/loyalty/"+id, ""); body["points"] != 27.0 {
+		t.Fatalf("after the retry: %v", body)
+	}
+	app.Drain(context.Background()) // nothing left: delivered once more would still count once
+	if _, body := call(h, "GET", "/loyalty/"+id, ""); body["points"] != 27.0 || len(reported) != 3 {
+		t.Fatalf("after another drain: %v, reported %q", body, reported)
+	}
+}
+
+func TestAnEventThatKeepsFailingIsGivenUpAndReportedAfterOutboxMaxAttempts(t *testing.T) {
+	var gaveUp []string
+	attempts := 0
+	app := newTestApp(&flakyAwards{AwardRepository: loyaltyinmemory.NewAwardRepository(), down: true}, func(_ error, e events.Event, giveUp bool) {
+		attempts++
+		if giveUp {
+			gaveUp = append(gaveUp, e.EventType())
+		}
+	})
+	call(app.Handler, "POST", "/customers", `{"name":"Ada","email":"ada@example.com"}`) // attempt 1, after the commit
+	for range OutboxMaxAttempts {
+		app.Drain(context.Background()) // attempts 2..10, then nothing left to try
+	}
+	if OutboxMaxAttempts != 10 || attempts != 10 || !slices.Equal(gaveUp, []string{"customers.customer-registered.v1"}) {
+		t.Fatalf("%d attempts, gave up on %v", attempts, gaveUp)
 	}
 }
 
 func TestTheAuditLogRecordsEveryIntegrationEvent(t *testing.T) {
 	var lines []string
-	h, conn, err := New(Config{DatabaseDSN: ":memory:", AuditLog: func(l string) { lines = append(lines, l) }})
+	app, err := New(Config{DatabaseDSN: ":memory:", AuditLog: func(l string) { lines = append(lines, l) }})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
-	_, created := call(h, "POST", "/customers", `{"name":"Ada","email":"ada@example.com"}`)
+	defer app.DB.Close()
+	_, created := call(app.Handler, "POST", "/customers", `{"name":"Ada","email":"ada@example.com"}`)
 	id := created["customerId"].(string)
-	_, placed := call(h, "POST", "/orders", `{"customerId":"`+id+`","items":[{"productId":"p1","quantity":1,"unitPriceCents":250}]}`)
-	want := `orders.order-placed.v1 {"orderId":"` + placed["orderId"].(string) + `","customerId":"` + id + `","totalCents":250}`
-	if len(lines) != 1 || lines[0] != want {
+	_, placed := call(app.Handler, "POST", "/orders", `{"customerId":"`+id+`","items":[{"productId":"p1","quantity":1,"unitPriceCents":250}]}`)
+	want := []string{
+		`customers.customer-registered.v1 {"customerId":"` + id + `"}`,
+		`orders.order-placed.v1 {"orderId":"` + placed["orderId"].(string) + `","customerId":"` + id + `","totalCents":250}`,
+	}
+	if !slices.Equal(lines, want) {
 		t.Fatalf("got %q, want %q", lines, want)
 	}
 }
 
-func TestOrderPlacedIsPublishedOnceAndOnlyForPlacedOrders(t *testing.T) {
+func TestEachEventIsPublishedOnceAndOnlyForWhatWasStored(t *testing.T) {
 	app := NewForTest()
 	_, created := call(app.Handler, "POST", "/customers", `{"name":"Ada","email":"ada@example.com"}`)
+	call(app.Handler, "POST", "/customers", `{"name":"Other","email":"ada@example.com"}`) // a duplicate: not registered
 	call(app.Handler, "POST", "/orders", `{"customerId":"ghost","items":[{"productId":"p","quantity":1,"unitPriceCents":1}]}`)
 	call(app.Handler, "POST", "/orders", `{"customerId":"`+created["customerId"].(string)+`","items":[{"productId":"p","quantity":1,"unitPriceCents":1}]}`)
-	if len(*app.Published) != 1 || app.Orders.Count() != 1 {
-		t.Fatalf("published %d events for %d orders", len(*app.Published), app.Orders.Count())
+	app.Drain(context.Background()) // nothing left to publish
+	var types []string
+	for _, e := range *app.Published {
+		types = append(types, e.EventType())
+	}
+	if !slices.Equal(types, []string{"customers.customer-registered.v1", "orders.order-placed.v1"}) || app.Orders.Count() != 1 {
+		t.Fatalf("published %v for %d orders", types, app.Orders.Count())
 	}
 }
 
 // Presenters hold the view model, so composeOrders must build a NEW one per call. Tested on the factory
 // itself: requests over this synchronous stack never interleave, so a concurrency test could not see sharing.
 func TestEachRequestGetsItsOwnPresenter(t *testing.T) {
-	make := composeOrders(ordersinmemory.NewOrderRepository(), &ordersinmemory.RecordingOrderEvents{}, func() string { return "o-1" }, noCustomers{}, "en")
+	make := composeOrders(ordersinmemory.NewOrderRepository(nil, nil), func() string { return "o-1" }, noCustomers{}, "en")
 	a, b := make("en"), make("en")
 	if a.Presenter == b.Presenter {
 		t.Fatal("two requests share a presenter")

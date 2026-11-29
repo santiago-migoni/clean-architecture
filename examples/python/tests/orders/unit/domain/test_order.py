@@ -1,6 +1,7 @@
 import pytest
 
 from shop.modules.orders.domain.errors import InvalidOrderError
+from shop.modules.orders.domain.events.order_placed import OrderPlaced
 from shop.modules.orders.domain.order import Order, OrderLine
 
 LINE = OrderLine("p-1", 2, 1250)
@@ -29,3 +30,18 @@ def test_rejects_an_invalid_order_with_a_stable_reason(customer_id, lines, reaso
 
 def test_a_cancelled_order_cannot_be_cancelled_again():
     assert not Order.reconstitute("o-1", "c-1", [LINE], "CANCELLED").can_be_cancelled()
+
+
+def test_create_records_order_placed_and_pull_events_hands_it_over_once():
+    order = Order.create("o-1", "c-1", [LINE])
+    assert order.pull_events() == [OrderPlaced("o-1", "c-1", 2500)]
+    assert order.pull_events() == []
+
+
+def test_reconstitute_records_nothing():
+    assert Order.reconstitute("o-1", "c-1", [LINE], "PENDING").pull_events() == []
+
+
+def test_a_rejected_order_records_nothing_because_it_does_not_exist():
+    with pytest.raises(InvalidOrderError):
+        Order.create("o-1", "c-1", [])

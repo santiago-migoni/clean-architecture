@@ -11,10 +11,11 @@ import (
 type awards map[string]*domain.PointsAward
 
 func (a awards) Add(_ context.Context, award *domain.PointsAward) (bool, error) {
-	if _, ok := a[award.OrderID()]; ok {
+	key := string(award.Source()) + "/" + award.SourceID()
+	if _, ok := a[key]; ok {
 		return false, nil
 	}
-	a[award.OrderID()] = award
+	a[key] = award
 	return true, nil
 }
 
@@ -55,6 +56,21 @@ func TestCountsAnOrderOnceHoweverManyTimesItsEventArrives(t *testing.T) {
 
 func TestAnswers0PointsForACustomerItNeverHeardOf(t *testing.T) {
 	if res, _ := NewGetPoints(awards{}).Execute(context.Background(), "ghost"); res.Points != 0 {
+		t.Fatalf("got %+v", res)
+	}
+}
+
+func TestGivesTheWelcomeBonusOnceHoweverManyTimesItsEventArrivesBesideTheOrders(t *testing.T) {
+	ctx, awards := context.Background(), awards{}
+	welcome := NewAwardWelcomeBonus(awards)
+	if res, err := welcome.Execute(ctx, AwardWelcomeBonusRequest{CustomerID: "c-1"}); err != nil || res != (AwardPointsResponse{Awarded: true, Points: 10}) {
+		t.Fatalf("got %+v %v", res, err)
+	}
+	if res, _ := welcome.Execute(ctx, AwardWelcomeBonusRequest{CustomerID: "c-1"}); res.Awarded {
+		t.Fatal("a second welcome for the same customer")
+	}
+	_, _ = NewAwardPoints(awards).Execute(ctx, AwardPointsRequest{"c-1", "c-1", 1750}) // an order whose id happens to be the customer's
+	if res, _ := NewGetPoints(awards).Execute(ctx, "c-1"); res.Points != 27 {
 		t.Fatalf("got %+v", res)
 	}
 }

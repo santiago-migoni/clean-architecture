@@ -10,36 +10,36 @@ import { CustomerLookupGateway } from '../../modules/orders/infrastructure/gatew
 import { PlaceOrderInteractor } from '../../modules/orders/application/interactors/place-order';
 import { PlaceOrderPresenter } from '../../modules/orders/infrastructure/presenters/place-order-presenter';
 import { PlaceOrderController } from '../../modules/orders/infrastructure/controllers/place-order-controller';
-import { PublishedOrderEvents } from '../../modules/orders/infrastructure/gateways/published-order-events';
-import type { OrderPlacedV1 } from '../../modules/orders/application/ports/published/order-placed-v1';
+import { SqlOrderOutbox } from '../../modules/orders/infrastructure/gateways/sql-order-outbox';
 
 const sql = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
 export const ordersMigrations: Migration[] = [
   { name: 'orders/001-create-orders', sql: sql('../../modules/orders/infrastructure/gateways/migrations/001-create-orders.sql') },
+  { name: 'orders/002-create-orders-outbox', sql: sql('../../modules/orders/infrastructure/gateways/migrations/002-create-orders-outbox.sql') },
 ];
 
 export interface OrdersDeps {
   db: DatabaseSync;
   newId: () => string;
   getCustomer: IGetCustomerUseCase; // customers' INPUT port — the only legal cross-module link
-  publish: (event: OrderPlacedV1) => Promise<void>; // the bus: orders announces, never knows who listens
+  afterCommit: () => Promise<void>; // the relay's drain: orders' events are published once they are stored
   defaultLocale: string;
 }
 
-export function composeOrders({ db, newId, getCustomer, publish, defaultLocale }: OrdersDeps) {
-  const orderRepository = new SqlOrderRepository(db);
+export function composeOrders({ db, newId, getCustomer, afterCommit, defaultLocale }: OrdersDeps) {
+  const orderRepository = new SqlOrderRepository(db, afterCommit);
   const customerLookup = new CustomerLookupGateway(getCustomer);
-  const events = new PublishedOrderEvents(publish);
   const t = createTranslator(placeOrderMessages, defaultLocale);
 
   // PlaceOrder has an Output Port: presenters are stateful (they hold the view model), so build
   // presenter + interactor + controller PER REQUEST and never share a presenter between requests.
   const makePlaceOrder = (locale: string) => {
     const presenter = new PlaceOrderPresenter(t, locale);
-    const interactor = new PlaceOrderInteractor(presenter, orderRepository, customerLookup, newId, events);
+    const interactor = new PlaceOrderInteractor(presenter, orderRepository, customerLookup, newId);
     return { presenter, controller: new PlaceOrderController(interactor) };
   };
 
-  return { routes: { makePlaceOrder } };
+  // The outbox the relay reads: orders announces what happened, never knows who listens.
+  return { routes: { makePlaceOrder }, outbox: new SqlOrderOutbox(db) };
 }

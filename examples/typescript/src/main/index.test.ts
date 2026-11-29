@@ -15,25 +15,35 @@ import { PlaceOrderInteractor } from '../modules/orders/application/interactors/
 import { PlaceOrderPresenter } from '../modules/orders/infrastructure/presenters/place-order-presenter';
 import { PlaceOrderController } from '../modules/orders/infrastructure/controllers/place-order-controller';
 import { CustomerLookupGateway } from '../modules/orders/infrastructure/gateways/customer-lookup-gateway';
-import { PublishedOrderEvents } from '../modules/orders/infrastructure/gateways/published-order-events';
 import { ORDER_PLACED_V1, type OrderPlacedV1 } from '../modules/orders/application/ports/published/order-placed-v1';
+import { CUSTOMER_REGISTERED_V1, type CustomerRegisteredV1 } from '../modules/customers/application/ports/published/customer-registered-v1';
 import { AwardInMemoryRepository } from '../modules/loyalty/infrastructure/gateways/in-memory/award-in-memory-repository';
 import { InProcessBus, type IntegrationEvent } from '../platform/events/in-process-bus';
+import { OutboxRelay } from '../platform/events/outbox-relay';
 import { composeLoyalty } from './compose/loyalty';
+import { OUTBOX_MAX_ATTEMPTS } from './index';
 
 export function bootstrapTestApp() {
   let n = 0;
   const newId = () => `id-${++n}`; // deterministic ids
 
-  const customerRepository = new CustomerInMemoryRepository();
-  const orderRepository = new OrderInMemoryRepository();
-  // The same bus and subscriptions as production; every integration event is also recorded for the tests.
-  const bus = new InProcessBus((error) => { throw error; }); // in tests, a failing subscriber must be seen
+  // The same outboxes, relay, bus and subscriptions as production, in memory; every integration event is also
+  // recorded for the tests, and so is every failed delivery (in tests, a failing subscriber must be seen).
+  let relay: OutboxRelay | undefined;
+  const drain = async () => relay?.drain();
+  const customerRepository = new CustomerInMemoryRepository(undefined, drain);
+  const orderRepository = new OrderInMemoryRepository(undefined, drain);
+  const bus = new InProcessBus();
   const published: IntegrationEvent[] = [];
+  const failures: unknown[] = [];
   bus.subscribeAll((event) => { published.push(event); });
-  const orderEvents = new PublishedOrderEvents(bus.publish);
   const loyalty = composeLoyalty(new AwardInMemoryRepository());
+  bus.subscribe<CustomerRegisteredV1>(CUSTOMER_REGISTERED_V1, (event) => loyalty.subscribers.customerRegistered.handle(event));
   bus.subscribe<OrderPlacedV1>(ORDER_PLACED_V1, (event) => loyalty.subscribers.orderPlaced.handle(event));
+  relay = new OutboxRelay([customerRepository.outbox, orderRepository.outbox], bus.publish, {
+    maxAttempts: OUTBOX_MAX_ATTEMPTS,
+    onError: (error) => { failures.push(error); },
+  });
   const getCustomer = new GetCustomerInteractor(customerRepository);
   const customersText = createTranslator(customerMessages, LOCALES[0]);
   const ordersText = createTranslator(placeOrderMessages, LOCALES[0]);
@@ -45,10 +55,10 @@ export function bootstrapTestApp() {
     getCustomer: (req: Request, res: Response, locale: string) => get.handle(req, res, locale),
     makePlaceOrder: (locale: string) => {
       const presenter = new PlaceOrderPresenter(ordersText, locale);
-      const interactor = new PlaceOrderInteractor(presenter, orderRepository, new CustomerLookupGateway(getCustomer), newId, orderEvents);
+      const interactor = new PlaceOrderInteractor(presenter, orderRepository, new CustomerLookupGateway(getCustomer), newId);
       return { presenter, controller: new PlaceOrderController(interactor) };
     },
     ...loyalty.routes,
   }, LOCALES);
-  return { app, orderRepository, published };
+  return { app, orderRepository, published, failures, drain };
 }

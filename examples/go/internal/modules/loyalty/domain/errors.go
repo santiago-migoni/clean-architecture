@@ -14,7 +14,8 @@ var ErrInvalidPointsAward = fmt.Errorf("invalid points award: %w", shared.ErrBus
 type InvalidPointsAwardReason string
 
 const (
-	ReasonOrderRequired    InvalidPointsAwardReason = "ORDER_REQUIRED"
+	ReasonInvalidSource    InvalidPointsAwardReason = "INVALID_SOURCE" // neither ORDER nor WELCOME
+	ReasonSourceRequired   InvalidPointsAwardReason = "SOURCE_REQUIRED"
 	ReasonCustomerRequired InvalidPointsAwardReason = "CUSTOMER_REQUIRED"
 	ReasonInvalidTotal     InvalidPointsAwardReason = "INVALID_TOTAL"
 )

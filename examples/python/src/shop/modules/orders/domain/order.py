@@ -1,10 +1,11 @@
 """Enterprise business rules of the orders module. The customer is referenced by id only."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from .errors import InvalidOrderError
+from .events.order_placed import OrderPlaced
 
 OrderStatus = Literal["PENDING", "CANCELLED"]
 
@@ -22,6 +23,9 @@ class Order:
     customer_id: str
     lines: tuple[OrderLine, ...]
     status: OrderStatus
+    # Domain events recorded by this instance and not yet handed to the repository, which stores them in the same
+    # transaction as the order (the outbox): an order is never saved without its events, nor an event without its order.
+    _events: list[OrderPlaced] = field(default_factory=list, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if not self.customer_id.strip():
@@ -38,11 +42,20 @@ class Order:
 
     @classmethod
     def create(cls, id: str, customer_id: str, lines: list[OrderLine]) -> Order:
-        return cls(id=id, customer_id=customer_id, lines=tuple(lines), status="PENDING")
+        order = cls(id=id, customer_id=customer_id, lines=tuple(lines), status="PENDING")
+        order._events.append(OrderPlaced.of(order))
+        return order
 
+    # Rebuild from persistence: nothing happened, so nothing is recorded.
     @classmethod
     def reconstitute(cls, id: str, customer_id: str, lines: list[OrderLine], status: OrderStatus) -> Order:
         return cls(id=id, customer_id=customer_id, lines=tuple(lines), status=status)
+
+    def pull_events(self) -> list[OrderPlaced]:
+        """The events recorded since the last call, oldest first; they are handed over once."""
+        events = list(self._events)
+        self._events.clear()
+        return events
 
     @property
     def total_cents(self) -> int:

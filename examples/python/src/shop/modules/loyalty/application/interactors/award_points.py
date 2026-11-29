@@ -18,8 +18,8 @@ class AwardPointsRequest:
 
 @dataclass(frozen=True)
 class AwardPointsResponse:
-    awarded: bool  # False when this order had already been awarded
-    points: int  # the points of this order
+    awarded: bool  # False when this award had already been given (the event arrived again)
+    points: int  # the points of this award
 
 
 class AwardPointsInteractor:

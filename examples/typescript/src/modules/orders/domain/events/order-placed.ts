@@ -1,7 +1,7 @@
 // src/modules/orders/domain/events/order-placed.ts
 // A DOMAIN EVENT: something the business cares about happened. Plain, immutable data in orders' vocabulary.
-// Why it exists here: other modules react to placed orders (loyalty awards points; an audit log records them),
-// and the use case must not know who. The infrastructure maps it to the published contract (ports/published).
+// Order.create records it; the repository stores it in orders' outbox in the same transaction as the order, and
+// the infrastructure maps it to the published contract (ports/published). Nobody in orders knows who listens.
 import type { Order } from '../order';
 
 export interface OrderPlaced {

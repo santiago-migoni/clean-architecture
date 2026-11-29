@@ -10,6 +10,13 @@ describe('Order entity', () => {
     expect(o.totalCents).toBe(2500);
   });
 
+  it('records OrderPlaced when created, hands it over once, and records nothing when read back', () => {
+    const order = Order.create({ id: 'o-1', customerId: 'c-1', lines: [{ productId: 'p1', quantity: 2, unitPriceCents: 750 }] });
+    expect(order.pullEvents()).toEqual([{ type: 'OrderPlaced', orderId: 'o-1', customerId: 'c-1', totalCents: 1500 }]);
+    expect(order.pullEvents()).toEqual([]);
+    expect(Order.reconstitute({ id: 'o-1', customerId: 'c-1', status: 'PENDING', lines: order.lines.slice() }).pullEvents()).toEqual([]);
+  });
+
   it('rejects an order with no lines', () => {
     expect(() => Order.create({ id: 'o-1', customerId: 'c-1', lines: [] })).toThrow('at least one line');
   });

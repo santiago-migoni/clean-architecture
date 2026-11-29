@@ -1,7 +1,8 @@
 """A driving adapter, like a controller: it turns orders' integration event into loyalty's own request.
 
 Importing orders' PUBLISHED CONTRACT is the second legal crossing between modules (the first is a call to another
-module's ports/input); orders never knows that loyalty exists.
+module's ports/input); orders never knows that loyalty exists. The event may arrive more than once (the outbox
+delivers at least once): the use case counts it once.
 """
 from shop.modules.orders.application.ports.published.order_placed_v1 import OrderPlacedV1
 

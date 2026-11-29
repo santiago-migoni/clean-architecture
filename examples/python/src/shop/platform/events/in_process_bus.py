@@ -1,10 +1,9 @@
 """Delivers integration events to the subscribers main registered, in the same process. A driver, like the database:
-replacing it with a broker (and an outbox) changes no module.
+replacing it with a broker changes no module.
 
-Delivery is synchronous and in order, after the publisher stored its change. A subscriber that fails is reported and
-never fails the publisher: the order is placed whatever loyalty does. There is no retry: an event whose subscriber
-failed is lost for that subscriber (at most once). An outbox, written in the same transaction as the change and
-published afterwards, is what makes it at least once.
+Delivery is synchronous and in order. Every subscriber gets the event even when another one fails; then publish
+raises a DeliveryError naming the failures, so the outbox relay (outbox_relay.py) keeps the event and delivers it
+again later. A re-delivery reaches every subscriber, the ones that had succeeded too: subscribers are idempotent.
 """
 from collections import defaultdict
 from typing import Any, Callable
@@ -12,9 +11,15 @@ from typing import Any, Callable
 Handler = Callable[[Any], None]  # an event is any object with a `type` attribute
 
 
+class DeliveryError(Exception):
+    def __init__(self, event_type: str, errors: list[Exception]) -> None:
+        details = "; ".join(f"{type(e).__name__}: {e}" for e in errors)
+        super().__init__(f"{len(errors)} subscriber(s) failed on {event_type}: {details}")
+        self.errors = errors
+
+
 class InProcessBus:
-    def __init__(self, on_error: Callable[[Exception, Any], None]) -> None:
-        self._on_error = on_error
+    def __init__(self) -> None:
         self._by_type: dict[str, list[Handler]] = defaultdict(list)
         self._all: list[Handler] = []
 
@@ -26,8 +31,11 @@ class InProcessBus:
         self._all.append(handler)
 
     def publish(self, event: Any) -> None:
+        errors: list[Exception] = []
         for handler in [*self._by_type.get(event.type, []), *self._all]:
             try:
                 handler(event)
-            except Exception as error:  # noqa: BLE001 — a subscriber never fails the publisher
-                self._on_error(error, event)
+            except Exception as error:  # noqa: BLE001 — one failing subscriber never stops the others
+                errors.append(error)
+        if errors:
+            raise DeliveryError(event.type, errors)

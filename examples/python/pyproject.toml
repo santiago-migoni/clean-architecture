@@ -53,3 +53,9 @@ name = "A published contract is plain data: never its module's domain"
 type = "forbidden"
 source_modules = ["shop.modules.orders.application.ports.published"]
 forbidden_modules = ["shop.modules.orders.domain", "shop.modules.orders.application.interactors", "shop.modules.orders.infrastructure"]
+
+[[tool.importlinter.contracts]]
+name = "A published contract is plain data: never its module's domain (customers)"
+type = "forbidden"
+source_modules = ["shop.modules.customers.application.ports.published"]
+forbidden_modules = ["shop.modules.customers.domain", "shop.modules.customers.application.interactors", "shop.modules.customers.infrastructure"]

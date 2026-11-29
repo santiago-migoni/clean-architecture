@@ -10,10 +10,11 @@ class SqlAwardRepository:
 
     def add(self, award: PointsAward) -> bool:
         with self._db:  # one transaction
-            # ON CONFLICT DO NOTHING: a second award for the same order is ignored, never added and never replaced.
+            # ON CONFLICT DO NOTHING: a second award for the same source is ignored, never added and never replaced.
             cursor = self._db.execute(
-                "INSERT INTO loyalty_awards (order_id, customer_id, points) VALUES (?, ?, ?) ON CONFLICT (order_id) DO NOTHING",
-                (award.order_id, award.customer_id, award.points),
+                "INSERT INTO loyalty_awards (source, source_id, customer_id, points) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT (source, source_id) DO NOTHING",
+                (award.source, award.source_id, award.customer_id, award.points),
             )
         return cursor.rowcount == 1
 

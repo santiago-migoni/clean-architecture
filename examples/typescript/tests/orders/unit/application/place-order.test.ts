@@ -5,7 +5,6 @@ import type { ICustomerLookup } from '@/modules/orders/application/ports/output/
 import { CustomerNotFoundError } from '@/modules/orders/application/errors/customer-not-found-error';
 import { InvalidOrderError } from '@/modules/orders/domain/errors/invalid-order-error';
 import { OrderInMemoryRepository } from '@/modules/orders/infrastructure/gateways/in-memory/order-in-memory-repository';
-import { RecordingOrderEvents } from '@/modules/orders/infrastructure/gateways/in-memory/recording-order-events';
 
 const lines = [{ productId: 'p1', quantity: 2, unitPriceCents: 1000 }];
 
@@ -14,22 +13,21 @@ describe('PlaceOrderInteractor (no DB, customers module NOT imported)', () => {
   let outputPort: Mocked<IPlaceOrderOutputPort>;
   let customerLookup: Mocked<ICustomerLookup>;
   let interactor: PlaceOrderInteractor;
-  let events: RecordingOrderEvents;
 
   beforeEach(() => {
     repository = new OrderInMemoryRepository();
     outputPort = { present: vi.fn(), presentError: vi.fn() };
     customerLookup = { exists: vi.fn().mockResolvedValue(true) }; // port faked in orders' own vocabulary
-    events = new RecordingOrderEvents();
-    interactor = new PlaceOrderInteractor(outputPort, repository, customerLookup, () => 'o-1', events);
+    interactor = new PlaceOrderInteractor(outputPort, repository, customerLookup, () => 'o-1');
   });
 
-  it('presents the response model for an existing customer', async () => {
+  it('presents the response model for an existing customer, and stores the order with its event', async () => {
     await interactor.execute({ customerId: 'c-1', lines });
     expect(outputPort.present).toHaveBeenCalledWith({ orderId: 'o-1', status: 'PENDING', totalCents: 2000 });
     expect(outputPort.presentError).not.toHaveBeenCalled();
     expect(await repository.findAll()).toHaveLength(1);
-    expect(events.published).toEqual([{ type: 'OrderPlaced', orderId: 'o-1', customerId: 'c-1', totalCents: 2000 }]);
+    // The event went to the outbox with the order: the use case published nothing itself.
+    expect(repository.outbox.rows.map((r) => r.event)).toEqual([{ type: 'orders.order-placed.v1', orderId: 'o-1', customerId: 'c-1', totalCents: 2000 }]);
   });
 
   it('presents a CustomerNotFoundError and persists nothing', async () => {
@@ -38,7 +36,7 @@ describe('PlaceOrderInteractor (no DB, customers module NOT imported)', () => {
     expect(outputPort.presentError).toHaveBeenCalledWith(expect.any(CustomerNotFoundError));
     expect(outputPort.present).not.toHaveBeenCalled();
     expect(await repository.findAll()).toHaveLength(0);
-    expect(events.published).toEqual([]); // no event for an order that was not placed
+    expect(repository.outbox.rows).toEqual([]); // no event for an order that was not placed
   });
 
   it('rejects a malformed order before asking the customers module', async () => {

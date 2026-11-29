@@ -440,11 +440,21 @@ try {
   const owned = callTool(join(ROOT, 'examples/go'), 'ca_scan').summary.tables;
   check('examples/go: each table is owned by the module whose .sql migrations create it (platform owns its bookkeeping, created in Go code)',
     same(Object.entries(owned).map(([t, o]) => `${t}=${o}`),
-      ['schema_migrations=platform', 'customers=customers', 'orders=orders', 'order_lines=orders', 'loyalty_awards=loyalty']),
+      ['schema_migrations=platform', 'customers=customers', 'customers_outbox=customers', 'orders=orders', 'order_lines=orders',
+        'orders_outbox=orders', 'loyalty_awards=loyalty']),
     JSON.stringify(owned));
   const shopTables = callTool(EXAMPLE, 'ca_scan').summary.tables;
   check('examples/typescript: tables created in TS code (platform) and in .sql migrations (modules) are both found',
     shopTables.schema_migrations === 'platform' && shopTables.customers === 'customers' && shopTables.orders === 'orders', JSON.stringify(shopTables));
+  check('examples/typescript: each module owns its outbox (no shared outbox table in platform/)',
+    shopTables.orders_outbox === 'orders' && shopTables.customers_outbox === 'customers', JSON.stringify(shopTables));
+  // The relay reads each outbox through the module's own gateway: a module reading another module's outbox is reported.
+  const outboxPeek = tmpProject('outbox-peek'); temps.push(outboxPeek);
+  cpSync(EXAMPLE, outboxPeek, { recursive: true, filter: (src) => !/[\\/]node_modules$/.test(src) });
+  write(outboxPeek, 'src/modules/loyalty/infrastructure/gateways/planted-outbox-peek.ts',
+    "export const peek = 'SELECT payload FROM orders_outbox WHERE published_at IS NULL';\n");
+  const peekGot = callTool(outboxPeek, 'ca_scan').violations.map((v) => `${v.rule}:${v.file.split('/').pop()}`);
+  check('ca_scan: a module reading another module\'s outbox is a table-ownership violation', same(peekGot, ['table-ownership:planted-outbox-peek.ts']), peekGot.join(', '));
 
   // A language without a profile is reported and never scores 100: its imports were not checked.
   const other = tmpProject('unsupported'); temps.push(other);

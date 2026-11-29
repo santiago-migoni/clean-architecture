@@ -52,6 +52,18 @@ func TestAddsUpThePointsOfACustomerAnd0ForAnUnknownOne(t *testing.T) {
 	}
 }
 
+func TestAWelcomeCountsOncePerCustomerAndApartFromAnOrderWithTheSameId(t *testing.T) {
+	ctx, repo := context.Background(), NewSQLAwardRepository(openDB(t))
+	welcome, _ := domain.NewWelcomeAward("c-1")
+	first, _ := repo.Add(ctx, welcome)
+	second, _ := repo.Add(ctx, welcome)
+	order, _ := repo.Add(ctx, award(t, "c-1", "c-1", 1750))
+	points, _ := repo.PointsOf(ctx, "c-1")
+	if !first || second || !order || points != 27 {
+		t.Fatalf("first %v, second %v, order %v, points %d", first, second, order, points)
+	}
+}
+
 func TestIgnoresASecondAwardForTheSameOrder(t *testing.T) {
 	ctx, repo := context.Background(), NewSQLAwardRepository(openDB(t))
 	first, _ := repo.Add(ctx, award(t, "o-1", "c-1", 1000))

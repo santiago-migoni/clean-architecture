@@ -1,8 +1,6 @@
 package bootstrap
 
 import (
-	"database/sql"
-
 	customersinteractors "example.com/shop/internal/modules/customers/application/interactors"
 	customersinput "example.com/shop/internal/modules/customers/application/ports/input"
 	customersoutput "example.com/shop/internal/modules/customers/application/ports/output"
@@ -28,8 +26,4 @@ func composeCustomers(repo customersoutput.CustomerRepository, newID func() stri
 		RegisterCustomer: customerscontrollers.NewRegisterCustomer(customersinteractors.NewRegisterCustomer(repo, newID), t),
 		GetController:    customerscontrollers.NewGetCustomer(getCustomer, t),
 	}
-}
-
-func sqlCustomers(conn *sql.DB) customersoutput.CustomerRepository {
-	return customersgateways.NewSQLCustomerRepository(conn)
 }

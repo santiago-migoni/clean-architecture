@@ -30,7 +30,7 @@ var _ output.AwardRepository = (*SQLAwardRepository)(nil)
 func NewSQLAwardRepository(db *sql.DB) *SQLAwardRepository { return &SQLAwardRepository{db: db} }
 
 func (r *SQLAwardRepository) Add(ctx context.Context, a *domain.PointsAward) (bool, error) {
-	res, err := r.db.ExecContext(ctx, addAward, a.OrderID(), a.CustomerID(), a.Points())
+	res, err := r.db.ExecContext(ctx, addAward, string(a.Source()), a.SourceID(), a.CustomerID(), a.Points())
 	if err != nil {
 		return false, err
 	}

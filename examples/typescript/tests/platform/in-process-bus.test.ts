@@ -6,7 +6,7 @@ describe('InProcessBus', () => {
   const other = { type: 'customers.customer-registered.v1' };
 
   it('delivers an event to the subscribers of its type, in order, and to every catch-all subscriber', async () => {
-    const bus = new InProcessBus(() => {});
+    const bus = new InProcessBus();
     const seen: string[] = [];
     bus.subscribe(placed.type, () => { seen.push('first'); });
     bus.subscribe(placed.type, () => { seen.push('second'); });
@@ -16,15 +16,15 @@ describe('InProcessBus', () => {
     expect(seen).toEqual(['first', 'second', 'all:orders.order-placed.v1', 'all:customers.customer-registered.v1']);
   });
 
-  it('a failing subscriber is reported and never stops the others nor fails the publisher', async () => {
-    const onError = vi.fn();
-    const bus = new InProcessBus(onError);
+  it('a failing subscriber never stops the others, and the failure is reported once all have run', async () => {
+    const bus = new InProcessBus();
     const after = vi.fn();
     const boom = new Error('loyalty is down');
     bus.subscribe(placed.type, () => { throw boom; });
     bus.subscribe(placed.type, after);
-    await expect(bus.publish(placed)).resolves.toBeUndefined();
-    expect(onError).toHaveBeenCalledWith(boom, placed);
+    const error = await bus.publish(placed).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AggregateError);
+    expect((error as AggregateError).errors).toEqual([boom]);
     expect(after).toHaveBeenCalledWith(placed);
   });
 });

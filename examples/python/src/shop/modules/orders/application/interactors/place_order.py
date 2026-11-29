@@ -3,11 +3,9 @@ from dataclasses import dataclass
 from typing import Callable
 
 from ...domain.errors import InvalidOrderError
-from ...domain.events.order_placed import OrderPlaced
 from ...domain.order import Order, OrderLine
 from ..errors import CustomerNotFoundError
 from ..ports.output.customer_lookup import CustomerLookup
-from ..ports.output.order_events import OrderEvents
 from ..ports.output.order_repository import OrderRepository
 from ..ports.output.place_order_output import PlaceOrderOutput, PlaceOrderResponse
 
@@ -32,13 +30,11 @@ class PlaceOrderInteractor:
         orders: OrderRepository,
         customers: CustomerLookup,
         new_id: Callable[[], str],
-        events: OrderEvents,
     ) -> None:
         self._output = output
         self._orders = orders
         self._customers = customers
         self._new_id = new_id
-        self._events = events
 
     def execute(self, request: PlaceOrderRequest) -> None:
         try:
@@ -50,6 +46,6 @@ class PlaceOrderInteractor:
         except (CustomerNotFoundError, InvalidOrderError) as error:
             self._output.present_error(error)  # only the failures this use case declares
             return
+        # Saves the order AND the OrderPlaced it recorded, in one transaction: there is no "publish" step to forget.
         self._orders.save(order)  # anything failing from here on propagates to the last-resort handler
-        self._events.publish(OrderPlaced.of(order))  # only after the order is stored
         self._output.present(PlaceOrderResponse(order.id, order.status, order.total_cents))

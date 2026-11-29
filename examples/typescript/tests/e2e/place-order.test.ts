@@ -74,15 +74,16 @@ describe.each([
       .toMatchObject({ status: 400, body: { code: 'MALFORMED_JSON', message: 'Malformed JSON' } });
   });
 
-  it('awards loyalty points for each placed order, through orders\' published event', async () => {
+  it('awards a welcome bonus and points for each placed order, through customers\' and orders\' published events', async () => {
     const { send } = await start();
+    expect(await send('GET', '/loyalty/nobody')).toMatchObject({ status: 200, body: { customerId: 'nobody', points: 0 } });
     const { body: { customerId } } = await send('POST', '/customers', { name: 'Ada', email: 'ada@example.com' });
-    expect(await send('GET', '/loyalty/' + customerId)).toMatchObject({ status: 200, body: { customerId, points: 0 } });
+    expect(await send('GET', '/loyalty/' + customerId)).toMatchObject({ status: 200, body: { customerId, points: 10 } }); // welcome
 
     await send('POST', '/orders', { customerId, items: [item(3), item(1, 1000)] }); // $17.50 → 17 points
     await send('POST', '/orders', { customerId, items: [item(2)] });                // $5.00  → 5 points
     await send('POST', '/orders', { customerId, items: [] });                       // not placed: no event, no points
-    expect(await send('GET', '/loyalty/' + customerId)).toMatchObject({ status: 200, body: { customerId, points: 22 } });
+    expect(await send('GET', '/loyalty/' + customerId)).toMatchObject({ status: 200, body: { customerId, points: 32 } });
   });
 
   it('answers in the language of Accept-Language, and in English when it is not spoken', async () => {
@@ -120,31 +121,55 @@ describe.each([
 });
 
 describe('HTTP e2e - a failing subscriber (real composition root)', () => {
-  it('never fails the order: it is placed, the failure is logged, and loyalty simply has no points for it', async () => {
-    const { app, db } = createApp({ auditLog: () => {} });
+  it('never fails the order, and the event waits in the outbox until a later drain delivers it (at least once)', async () => {
+    const failures: { type?: string; gaveUp: boolean }[] = [];
+    const { app, db, drain } = createApp({ auditLog: () => {}, onEventError: (_e, event, gaveUp) => failures.push({ type: event?.type, gaveUp }) });
     const http = await serve(app);
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       const { body: { customerId } } = await http.send('POST', '/customers', { name: 'Ada', email: 'ada@example.com' });
-      db.exec('DROP TABLE loyalty_awards'); // loyalty breaks; orders must not notice
-      const res = await http.send('POST', '/orders', { customerId, items: [item(4)] });
+      db.exec('ALTER TABLE loyalty_awards RENAME TO loyalty_awards_away'); // loyalty breaks; orders must not notice
+      const res = await http.send('POST', '/orders', { customerId, items: [item(4)] }); // $10.00
       expect(res).toMatchObject({ status: 201, body: { statusLabel: 'Pending' } });
-      expect(logged).toHaveBeenCalledWith('Subscriber failed on orders.order-placed.v1:', expect.objectContaining({ message: expect.stringContaining('no such table') }));
+      expect(failures).toEqual([{ type: 'orders.order-placed.v1', gaveUp: false }]);
+
+      db.exec('ALTER TABLE loyalty_awards_away RENAME TO loyalty_awards'); // loyalty is back
+      await drain(); // what server.ts does on its timer
+      expect(await http.send('GET', '/loyalty/' + customerId)).toMatchObject({ body: { points: 20 } }); // 10 welcome + 10
+      expect(db.prepare('SELECT attempts, published_at IS NOT NULL AS published FROM orders_outbox').all())
+        .toEqual([{ attempts: 1, published: 1 }]);
     } finally {
-      logged.mockRestore();
+      await http.close();
+    }
+  });
+
+  it('gives an event up after the maximum attempts, and reports it', async () => {
+    const failures: boolean[] = [];
+    const { app, db, drain } = createApp({ auditLog: () => {}, onEventError: (_e, _event, gaveUp) => failures.push(gaveUp) });
+    const http = await serve(app);
+    try {
+      db.exec('ALTER TABLE loyalty_awards RENAME TO loyalty_awards_away');
+      await http.send('POST', '/customers', { name: 'Ada', email: 'ada@example.com' }); // attempt 1
+      for (let i = 0; i < 12; i++) await drain(); // attempts 2..10, then nothing left to try
+      expect(failures).toEqual([...Array(9).fill(false), true]);
+      expect(db.prepare('SELECT attempts, failed_at IS NOT NULL AS failed FROM customers_outbox').all())
+        .toEqual([{ attempts: 10, failed: 1 }]);
+    } finally {
       await http.close();
     }
   });
 });
 
 describe('HTTP e2e - the audit log records every integration event (real composition root)', () => {
-  it('writes one JSON line per published event', async () => {
+  it('writes one JSON line per published event, whichever module published it', async () => {
     const lines: string[] = [];
     const http = await serve(createApp({ auditLog: (line) => lines.push(line) }).app);
     try {
       const { body: { customerId } } = await http.send('POST', '/customers', { name: 'Ada', email: 'ada@example.com' });
       const { body: { orderId } } = await http.send('POST', '/orders', { customerId, items: [item(1)] });
-      expect(lines.map((l) => JSON.parse(l))).toEqual([{ type: 'orders.order-placed.v1', orderId, customerId, totalCents: 250 }]);
+      expect(lines.map((l) => JSON.parse(l))).toEqual([
+        { type: 'customers.customer-registered.v1', customerId },
+        { type: 'orders.order-placed.v1', orderId, customerId, totalCents: 250 },
+      ]);
     } finally {
       await http.close();
     }
