@@ -105,5 +105,5 @@ jobs:
         with:
           node-version: 22
       # Pinned to a release tag, so the build is reproducible; bump it when you update the plugin.
-      - run: npx --yes --package=github:santiago-migoni/clean-architecture#v1.0.0 ca-scan . --strict
+      - run: npx --yes --package=github:santiago-migoni/clean-architecture#v1.1.0 ca-scan . --strict
 ```
