@@ -7,7 +7,6 @@ import (
 
 	"example.com/shop/internal/modules/orders/application/ports/output"
 	"example.com/shop/internal/modules/orders/domain"
-	"example.com/shop/internal/modules/orders/domain/events"
 )
 
 type PlaceOrderLine struct {
@@ -21,18 +20,19 @@ type PlaceOrderRequest struct {
 	Lines      []PlaceOrderLine
 }
 
-// PlaceOrder HAS an Output Port (a presenter formats the answer): Execute returns only unexpected errors.
+// PlaceOrder HAS an Output Port (a presenter formats the answer): Execute returns only unexpected errors. It
+// publishes nothing: the Order records OrderPlaced, and the repository stores it in orders' outbox in the same
+// transaction as the order, so an order is never saved without its event, nor announced without being saved.
 type PlaceOrder struct {
 	out       output.PlaceOrderOutput
 	orders    output.OrderRepository
 	customers output.CustomerLookup
 	newID     func() string
-	events    output.OrderEvents
 }
 
 func NewPlaceOrder(out output.PlaceOrderOutput, orders output.OrderRepository, customers output.CustomerLookup,
-	newID func() string, events output.OrderEvents) *PlaceOrder {
-	return &PlaceOrder{out: out, orders: orders, customers: customers, newID: newID, events: events}
+	newID func() string) *PlaceOrder {
+	return &PlaceOrder{out: out, orders: orders, customers: customers, newID: newID}
 }
 
 func (uc *PlaceOrder) Execute(ctx context.Context, req PlaceOrderRequest) error {
@@ -57,11 +57,8 @@ func (uc *PlaceOrder) Execute(ctx context.Context, req PlaceOrderRequest) error 
 		uc.out.PresentError(&CustomerNotFoundError{CustomerID: order.CustomerID()})
 		return nil
 	}
-	if err := uc.orders.Save(ctx, order); err != nil {
+	if err := uc.orders.Save(ctx, order); err != nil { // the order and its OrderPlaced, together
 		return err // a database failure is not presented: it is an unexpected error
-	}
-	if err := uc.events.Publish(ctx, events.NewOrderPlaced(order)); err != nil { // only after the order is stored
-		return err
 	}
 	uc.out.Present(output.PlaceOrderResult{OrderID: order.ID(), Status: string(order.Status()), TotalCents: order.TotalCents()})
 	return nil

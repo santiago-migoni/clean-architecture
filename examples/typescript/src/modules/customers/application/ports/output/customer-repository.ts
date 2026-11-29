@@ -4,6 +4,9 @@ import { Customer, CustomerId } from '../../../domain/customer';
 
 export interface ICustomerRepository {
   findById(id: CustomerId): Promise<Customer | null>;
-  /** Upsert by id. @throws EmailAlreadyRegisteredError if ANOTHER customer already uses the same email. */
+  /**
+   * Upsert by id, together with the events the customer recorded (atomically: both or neither).
+   * @throws EmailAlreadyRegisteredError if ANOTHER customer already uses the same email.
+   */
   save(customer: Customer): Promise<void>;
 }

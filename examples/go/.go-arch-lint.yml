@@ -1,7 +1,7 @@
 # go-arch-lint (v1.19, config v3): both axes, declared per module.
-# Layers point inward inside a module; the two edges between modules go from infrastructure into another
+# Layers point inward inside a module; the edges between modules go from infrastructure into another
 # module's public surface: orders/infrastructure -> customers/application/ports/input (a call) and
-# loyalty/infrastructure -> orders/application/ports/published (a subscription to its event).
+# loyalty/infrastructure -> orders/ and customers/application/ports/published (subscriptions to their events).
 # shared depends on nothing, so it has no entry under deps. A module's ports/input component
 # exists only once the folder does (go-arch-lint rejects a glob that matches nothing).
 version: 3
@@ -21,6 +21,7 @@ components:
 
   customers-domain:         { in: modules/customers/domain/** }
   customers-input:          { in: modules/customers/application/ports/input/** }
+  customers-published:      { in: modules/customers/application/ports/published/** }
   customers-application:    { in: modules/customers/application/** }
   customers-infrastructure: { in: modules/customers/infrastructure/** }
 
@@ -40,13 +41,15 @@ deps:
     anyProjectDeps: true
 
   customers-domain:
-    mayDependOn: [shared]
+    mayDependOn: [customers-domain, shared]  # the entity records its events (domain/events)
   customers-input:
     mayDependOn: [customers-domain, shared]
+  customers-published:
+    mayDependOn: [shared]  # a published contract is plain data: never its module's domain
   customers-application:
-    mayDependOn: [customers-application, customers-input, customers-domain, shared]
+    mayDependOn: [customers-application, customers-input, customers-published, customers-domain, shared]
   customers-infrastructure:
-    mayDependOn: [customers-infrastructure, customers-application, customers-input, customers-domain, shared]
+    mayDependOn: [customers-infrastructure, customers-application, customers-input, customers-published, customers-domain, shared]
 
   orders-domain:
     mayDependOn: [orders-domain, shared]
@@ -62,4 +65,4 @@ deps:
   loyalty-application:
     mayDependOn: [loyalty-application, loyalty-domain, shared]
   loyalty-infrastructure:
-    mayDependOn: [loyalty-infrastructure, loyalty-application, loyalty-domain, shared, orders-published]
+    mayDependOn: [loyalty-infrastructure, loyalty-application, loyalty-domain, shared, orders-published, customers-published]

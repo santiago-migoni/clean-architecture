@@ -114,7 +114,7 @@ const TOOLS = [
           type: 'string',
           description:
             'Business domain name (e.g. "OrderManagement") — used in stub comments and as the default module name; ' +
-            'in Python it is also the package under src/ (unless pyproject.toml names it), in Go the cmd/<app> folder.',
+            'in Python it is also the package under src/ and required unless pyproject.toml names the project, in Go the cmd/<app> folder.',
         },
         modules: {
           type: 'array',

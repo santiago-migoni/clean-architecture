@@ -10,23 +10,29 @@ import (
 )
 
 type AwardRepository struct {
-	mu      sync.Mutex
-	byOrder map[string]*domain.PointsAward
+	mu       sync.Mutex
+	bySource map[source]*domain.PointsAward
+}
+
+type source struct {
+	kind domain.Source
+	id   string
 }
 
 var _ output.AwardRepository = (*AwardRepository)(nil)
 
 func NewAwardRepository() *AwardRepository {
-	return &AwardRepository{byOrder: map[string]*domain.PointsAward{}}
+	return &AwardRepository{bySource: map[source]*domain.PointsAward{}}
 }
 
 func (r *AwardRepository) Add(_ context.Context, a *domain.PointsAward) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if _, ok := r.byOrder[a.OrderID()]; ok {
+	key := source{a.Source(), a.SourceID()}
+	if _, ok := r.bySource[key]; ok {
 		return false, nil
 	}
-	r.byOrder[a.OrderID()] = a
+	r.bySource[key] = a
 	return true, nil
 }
 
@@ -34,7 +40,7 @@ func (r *AwardRepository) PointsOf(_ context.Context, customerID string) (int, e
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	total := 0
-	for _, a := range r.byOrder {
+	for _, a := range r.bySource {
 		if a.CustomerID() == customerID {
 			total += a.Points()
 		}

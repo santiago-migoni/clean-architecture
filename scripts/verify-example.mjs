@@ -216,6 +216,10 @@ try {
   else check('scaffold (python): python -m <package>.main runs', pyRun.status === 0, pyRun.stderr);
   const pyNamed = tmpProject('scaffold-py-named'); temps.push(pyNamed);
   writeFileSync(join(pyNamed, 'pyproject.toml'), '[project]\nname = "acme-shop"\nversion = "0.1.0"\n');
+  const pyNoName = tmpProject('scaffold-py-noname'); temps.push(pyNoName);
+  const pyNoNameOut = callTool(pyNoName, 'ca_scaffold', { rootPath: pyNoName, language: 'python', modules: ['orders'] });
+  check('scaffold (python): with no domain and no pyproject.toml it asks for a package name instead of inventing one',
+    typeof pyNoNameOut === 'string' && /needs a package name/.test(pyNoNameOut) && !existsSync(join(pyNoName, 'src')), String(pyNoNameOut).slice(0, 200));
   const pyNamedOut = callTool(pyNamed, 'ca_scaffold', { rootPath: pyNamed, language: 'python', modules: ['orders'] });
   check('scaffold (python): the package is named after pyproject.toml when there is one',
     existsSync(join(pyNamed, 'src/acme_shop/main/__main__.py')) && !pyNamedOut.nextSteps.some((n) => /pyproject/.test(n)), pyNamedOut.created.join(', '));
@@ -436,11 +440,21 @@ try {
   const owned = callTool(join(ROOT, 'examples/go'), 'ca_scan').summary.tables;
   check('examples/go: each table is owned by the module whose .sql migrations create it (platform owns its bookkeeping, created in Go code)',
     same(Object.entries(owned).map(([t, o]) => `${t}=${o}`),
-      ['schema_migrations=platform', 'customers=customers', 'orders=orders', 'order_lines=orders', 'loyalty_awards=loyalty']),
+      ['schema_migrations=platform', 'customers=customers', 'customers_outbox=customers', 'orders=orders', 'order_lines=orders',
+        'orders_outbox=orders', 'loyalty_awards=loyalty']),
     JSON.stringify(owned));
   const shopTables = callTool(EXAMPLE, 'ca_scan').summary.tables;
   check('examples/typescript: tables created in TS code (platform) and in .sql migrations (modules) are both found',
     shopTables.schema_migrations === 'platform' && shopTables.customers === 'customers' && shopTables.orders === 'orders', JSON.stringify(shopTables));
+  check('examples/typescript: each module owns its outbox (no shared outbox table in platform/)',
+    shopTables.orders_outbox === 'orders' && shopTables.customers_outbox === 'customers', JSON.stringify(shopTables));
+  // The relay reads each outbox through the module's own gateway: a module reading another module's outbox is reported.
+  const outboxPeek = tmpProject('outbox-peek'); temps.push(outboxPeek);
+  cpSync(EXAMPLE, outboxPeek, { recursive: true, filter: (src) => !/[\\/]node_modules$/.test(src) });
+  write(outboxPeek, 'src/modules/loyalty/infrastructure/gateways/planted-outbox-peek.ts',
+    "export const peek = 'SELECT payload FROM orders_outbox WHERE published_at IS NULL';\n");
+  const peekGot = callTool(outboxPeek, 'ca_scan').violations.map((v) => `${v.rule}:${v.file.split('/').pop()}`);
+  check('ca_scan: a module reading another module\'s outbox is a table-ownership violation', same(peekGot, ['table-ownership:planted-outbox-peek.ts']), peekGot.join(', '));
 
   // A language without a profile is reported and never scores 100: its imports were not checked.
   const other = tmpProject('unsupported'); temps.push(other);
@@ -541,6 +555,13 @@ try {
   const viaNpx = spawnSync('npx', ['--yes', `--package=${ROOT}`, 'ca-scan', EXAMPLE], { encoding: 'utf8', cwd: tmpdir() });
   if (viaNpx.error) console.log('  skip  ca-scan through npx: npx is not available');
   else check('ca-scan runs as a package bin (npx --package=<plugin> ca-scan)', viaNpx.status === 0, viaNpx.stderr.slice(0, 300));
+  // The docs pin ca-scan to a release tag: it must be the version being released, everywhere.
+  const version = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
+  const pinDocs = ['README.md', ...['typescript', 'python', 'go'].map((l) => `skills/init/references/${l}.md`)];
+  const pins = pinDocs.flatMap((f) => [...readFileSync(join(ROOT, f), 'utf8').matchAll(/github:santiago-migoni\/clean-architecture(#[^\s]*)?/g)]
+    .map((m) => `${f}: ${m[1] ?? '(no tag)'}`));
+  check(`the docs pin ca-scan to the tag of this version (#v${version})`,
+    pins.length >= 4 && pins.every((p) => p.endsWith(`#v${version}`)), pins.join(', '));
 
   // ── 9. skills are language-neutral; code lives in per-language references that parse ─────
   console.log('\n[9] SKILL.md files carry no code; references cover every language and parse');

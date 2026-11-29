@@ -21,35 +21,37 @@ cmd/api/main.go                    entry point: environment → bootstrap → se
 internal/
 ├── modules/
 │   ├── customers/
-│   │   ├── domain/                customer.go, errors.go
+│   │   ├── domain/                customer.go, errors.go, events/customer_registered.go
 │   │   ├── application/
 │   │   │   ├── ports/input/       get_customer.go          ← public surface: orders calls it
+│   │   │   ├── ports/published/   customer_registered_v1.go ← public surface: loyalty subscribes to it
 │   │   │   ├── ports/output/      customer_repository.go
 │   │   │   └── interactors/       register_customer.go, get_customer.go, errors.go
 │   │   └── infrastructure/
 │   │       ├── controllers/       controllers.go (http.Handlers)
-│   │       └── gateways/          sql_customer_repository.go, queries/*.sql, migrations/*.sql, inmemory/
+│   │       └── gateways/          sql_customer_repository.go, sql_customer_outbox.go, published_customer_events.go,
+│   │                              queries/*.sql, migrations/*.sql (002: customers_outbox), inmemory/
 │   └── orders/
 │       ├── domain/                order.go, errors.go, events/order_placed.go
 │       ├── application/
 │       │   ├── ports/published/   order_placed_v1.go       ← public surface: loyalty subscribes to it
-│       │   ├── ports/output/      order_repository.go, customer_lookup.go, order_events.go, place_order_output.go
+│       │   ├── ports/output/      order_repository.go, customer_lookup.go, place_order_output.go
 │       │   └── interactors/       place_order.go, errors.go
 │       └── infrastructure/
 │           ├── controllers/       place_order.go
 │           ├── presenters/        place_order.go
-│           └── gateways/          sql_order_repository.go, customer_lookup_gateway.go, published_order_events.go,
-│                                  queries/*.sql, migrations/*.sql, inmemory/
+│           └── gateways/          sql_order_repository.go, sql_order_outbox.go, customer_lookup_gateway.go,
+│                                  published_order_events.go, queries/*.sql, migrations/*.sql (002: orders_outbox), inmemory/
 │   └── loyalty/
 │       ├── domain/                points_award.go, errors.go
-│       ├── application/           interactors/ (award_points.go, get_points.go) · ports/output/award_repository.go
+│       ├── application/           interactors/ (award_points.go, award_welcome_bonus.go, get_points.go) · ports/output/award_repository.go
 │       └── infrastructure/
-│           ├── subscribers/       order_placed.go          ← imports orders' published contract
+│           ├── subscribers/       order_placed.go, customer_registered.go ← import orders' and customers' published contracts
 │           ├── controllers/       get_points.go
 │           └── gateways/          sql_award_repository.go, queries/*.sql, migrations/*.sql, inmemory/
 ├── shared/                        domain_error.go   ← ErrBusinessRule, wrapped by every module's domain error
-├── platform/                      db/ (open, migrate) · events/ (bus) · i18n/ (translator) · web/ (routes, locale, PlaceOrder view, recovery)
-└── bootstrap/                     bootstrap.go (New) · settings.go (LoadSettings) · locales.go · customers.go · orders.go · loyalty.go · testing.go (NewForTest) · e2e_test.go
+├── platform/                      db/ (open, migrate) · events/ (bus, outbox relay) · i18n/ (translator) · web/ (routes, locale, PlaceOrder view, recovery)
+└── bootstrap/                     bootstrap.go (New) · outbox.go · settings.go (LoadSettings) · locales.go · customers.go · orders.go · loyalty.go · testing.go (NewForTest) · e2e_test.go
 ```
 
 ## Go-specific decisions
@@ -62,5 +64,14 @@ internal/
 - **Errors are values**: `shared.ErrBusinessRule` is wrapped by `ErrInvalidOrder` / `ErrInvalidCustomer`;
   controllers and the presenter match with `errors.Is` / `errors.As`. An unexpected error panics up to the
   recovery middleware in `platform/web`, which logs it and answers 500 without internals.
+- **Events go through a transactional outbox, per module.** `NewOrder` / `NewCustomer` record their event;
+  `PullEvents()` hands it to the repository, which writes the row and the event (as its published contract, JSON)
+  into the module's own outbox table in one `*sql.Tx`, then calls the `afterCommit` func bootstrap injected: the
+  relay's `Drain`. `events.Relay` (in `platform/events`) publishes each outbox in id order, marks rows published,
+  retries a failed one on the next drain (it holds back the later events of its module) and gives up after
+  `bootstrap.OutboxMaxAttempts` (10), reporting it. `cmd/api` drains every `bootstrap.OutboxRetryInterval` (5 s).
+  Delivery is at least once, so subscribers are idempotent. The modules' stores never import `platform/`: each has
+  its own `OutboxRecord`, and `bootstrap/outbox.go` adapts it to `events.OutboxStore` with one generic type. A drain
+  asked for while one runs is not nested (the `sync.Mutex` is only tried): the running one goes round again.
 - **Gateway tests against SQLite carry `//go:build integration`** and open their own database (with the
   module's embedded migrations), so they never import `platform/`.

@@ -2,7 +2,7 @@ from typing import Literal
 
 from shop.shared.domain_error import DomainError
 
-InvalidPointsAwardReason = Literal["ORDER_REQUIRED", "CUSTOMER_REQUIRED", "INVALID_TOTAL"]
+InvalidPointsAwardReason = Literal["SOURCE_REQUIRED", "CUSTOMER_REQUIRED", "INVALID_TOTAL"]
 
 
 class InvalidPointsAwardError(DomainError):

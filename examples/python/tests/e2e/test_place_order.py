@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from shop.main.app import create_app
+from shop.main.compose.loyalty import MIGRATIONS as LOYALTY_MIGRATIONS
 from shop.main.testing import create_test_app
 
 
@@ -56,15 +57,21 @@ def test_presenter_error_codes_become_http_statuses(client):
     assert empty.status_code == 400 and empty.json()["code"] == "INVALID_ORDER"
 
 
+def test_a_new_customer_gets_the_welcome_bonus_through_customers_published_event(client):
+    customer_id = register(client).json()["customerId"]
+    response = client.get(f"/loyalty/{customer_id}")
+    assert (response.status_code, response.json()) == (200, {"customerId": customer_id, "points": 10})
+    assert client.get("/loyalty/ghost").json() == {"customerId": "ghost", "points": 0}
+
+
 def test_awards_loyalty_points_for_each_placed_order_through_orders_published_event(client):
     customer_id = register(client).json()["customerId"]
-    assert client.get(f"/loyalty/{customer_id}").json() == {"customerId": customer_id, "points": 0}
     item = lambda quantity, cents=250: {"productId": "p1", "quantity": quantity, "unitPriceCents": cents}  # noqa: E731
     client.post("/orders", json={"customerId": customer_id, "items": [item(3), item(1, 1000)]})  # $17.50 -> 17 points
+    assert client.get(f"/loyalty/{customer_id}").json()["points"] == 27  # 10 welcome + 17
     client.post("/orders", json={"customerId": customer_id, "items": [item(2)]})  # $5.00 -> 5 points
     client.post("/orders", json={"customerId": customer_id, "items": []})  # not placed: no event, no points
-    response = client.get(f"/loyalty/{customer_id}")
-    assert (response.status_code, response.json()) == (200, {"customerId": customer_id, "points": 22})
+    assert client.get(f"/loyalty/{customer_id}").json() == {"customerId": customer_id, "points": 32}
 
 
 def test_answers_in_the_language_of_accept_language_and_in_english_when_it_is_not_spoken(client):
@@ -89,15 +96,40 @@ def test_malformed_json_is_400_not_500(client):
     assert response.status_code == 400 and response.json() == {"code": "MALFORMED_JSON", "message": "Malformed JSON"}
 
 
-def test_a_failing_subscriber_never_fails_the_order(tmp_path, caplog):
+def test_a_failing_subscriber_never_fails_the_change_and_a_later_drain_delivers_its_events(tmp_path, caplog):
     path = str(tmp_path / "shop.db")
     client = TestClient(create_app(path, audit_log=lambda line: None), raise_server_exceptions=False)
-    customer_id = register(client).json()["customerId"]
     with sqlite3.connect(path) as db:
-        db.execute("DROP TABLE loyalty_awards")  # loyalty breaks; orders must not notice
+        db.execute("DROP TABLE loyalty_awards")  # loyalty breaks; customers and orders must not notice
+    customer_id = register(client).json()["customerId"]
     response = client.post("/orders", json={"customerId": customer_id, "items": [{"productId": "p1", "quantity": 4, "unitPriceCents": 250}]})
     assert response.status_code == 201 and response.json()["statusLabel"] == "Pending"
-    assert "Subscriber failed on orders.order-placed.v1" in caplog.text
+    assert "Delivery failed on customers.customer-registered.v1" in caplog.text
+    assert "Delivery failed on orders.order-placed.v1" in caplog.text
+    with sqlite3.connect(path) as db:  # loyalty is repaired
+        db.executescript(next(m.sql for m in LOYALTY_MIGRATIONS if "loyalty_awards" in m.sql))
+    register(client, "grace@example.com")  # any later commit (or the retry loop) drains the outboxes again
+    assert client.get(f"/loyalty/{customer_id}").json()["points"] == 20  # 10 welcome + $10.00, delivered late
+
+
+def test_a_failed_delivery_is_retried_on_the_in_memory_composition_too():
+    test = create_test_app()
+    client = TestClient(test.app)
+    flaky = {"fail": True}
+
+    def subscriber(event):
+        if flaky.pop("fail", False):
+            raise RuntimeError("down once")
+
+    test.bus.subscribe("orders.order-placed.v1", subscriber)
+    customer_id = register(client).json()["customerId"]
+    placed = client.post("/orders", json={"customerId": customer_id, "items": [{"productId": "p1", "quantity": 1, "unitPriceCents": 250}]})
+    assert placed.status_code == 201 and len(test.failures) == 1
+    test.drain()
+    types = [event.type for event in test.published]
+    # at least once: the retry reaches every subscriber again; loyalty counts the order once
+    assert types == ["customers.customer-registered.v1", "orders.order-placed.v1", "orders.order-placed.v1"]
+    assert client.get(f"/loyalty/{customer_id}").json()["points"] == 12
 
 
 def test_the_audit_log_records_every_integration_event():
@@ -106,5 +138,6 @@ def test_the_audit_log_records_every_integration_event():
     customer_id = register(client).json()["customerId"]
     order_id = client.post("/orders", json={"customerId": customer_id, "items": [{"productId": "p1", "quantity": 1, "unitPriceCents": 250}]}).json()["orderId"]
     assert [json.loads(line) for line in lines] == [
-        {"order_id": order_id, "customer_id": customer_id, "total_cents": 250, "type": "orders.order-placed.v1"}
+        {"customer_id": customer_id, "type": "customers.customer-registered.v1"},
+        {"order_id": order_id, "customer_id": customer_id, "total_cents": 250, "type": "orders.order-placed.v1"},
     ]

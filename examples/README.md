@@ -9,14 +9,15 @@ The code in the skills' `references/<language>.md` comes from these projects.
 ## The application
 
 Three modules, `customers`, `orders` and `loyalty`, over SQLite and HTTP. `orders` calls `customers` (does the
-customer exist?); `loyalty` reacts to what `orders` announces (an order was placed) and awards one point per whole dollar:
+customer exist?); `loyalty` reacts to what the other two announce: a registered customer earns a welcome bonus of 10
+points, and a placed order one point per whole dollar. The events are delivered **at least once**, through an outbox:
 
 | Request | Answer |
 |---|---|
 | `POST /customers` `{name, email}` | `201 {customerId}` · `400 INVALID_CUSTOMER` · `409 EMAIL_ALREADY_REGISTERED` |
 | `GET /customers/{id}` | `200 {id, name, email}` · `404 CUSTOMER_NOT_FOUND` |
 | `POST /orders` `{customerId, items: [{productId, quantity, unitPriceCents}]}` | `201 {orderId, statusLabel, total}` · `404 CUSTOMER_NOT_FOUND` · `400 INVALID_ORDER` |
-| `GET /loyalty/{customerId}` | `200 {customerId, points}` · `0` points for a customer with no placed order |
+| `GET /loyalty/{customerId}` | `200 {customerId, points}` · `0` points for a customer it never heard of |
 | malformed JSON | `400 MALFORMED_JSON`; an unexpected failure is `500 UNKNOWN_ERROR` with no internals |
 
 Every failure answers `{code, message}`: the code is stable, the message is in the language of `Accept-Language`
@@ -32,20 +33,20 @@ its trigger holds — and the pieces that are absent are absent for a reason, wh
 |---|---|---|
 | Entity + domain error | `customers/domain`, `orders/domain` | `Customer` and `Order` enforce their own invariants |
 | Shared kernel | `shared/` | the base domain error (`DomainError`), common to both modules and free of their policy |
-| Domain event | `orders/domain/events` — `OrderPlaced` | other modules react to placed orders, and the use case must not know who |
+| Domain events | `orders/domain/events` — `OrderPlaced`; `customers/domain/events` — `CustomerRegistered` | the entity records what happened (`pullEvents`); other modules react, and no use case knows who |
 | Interactor, default flow | `customers/RegisterCustomer` | returns a response model; the controller maps it to HTTP |
 | Input Port | `customers/application/ports/input` — `GetCustomer` | `orders` calls it: it is the module's public surface |
 | Output Port + Presenter | `orders/PlaceOrder` | the answer formats money (`$17.50`) and a status label |
 | Repository port + SQL gateway + persistence model | both modules | data access behind a port the use case owns |
 | In-memory gateways | `infrastructure/gateways/in-memory` | the test composition root and the use case tests |
 | Cross-module port + gateway | `orders` `CustomerLookup` → `customers` `GetCustomer` | the only legal crossing between modules |
-| Event port + publishing adapter | `orders` `OrderEvents` → `PublishedOrderEvents` | `OrderPlaced` leaves the use case through a port, mapped to the published contract |
-| Published contract | `orders/application/ports/published` — `orders.order-placed.v1` | what orders announces: plain, versioned data, the second public surface of a module |
-| Subscriber | `loyalty/infrastructure/subscribers` | the second legal crossing: loyalty reacts to orders' contract by calling its own use case, idempotently (one award per order) |
-| Event bus + audit log | `platform/events`, wired in the composition root | in-process delivery; a failing subscriber is logged and never fails the order; the audit log subscribes to every event |
+| Outbox | `orders_outbox`, `customers_outbox`: each module's own table, written by its repository in the same transaction as the change, and read through the module's outbox gateway | never a change without its event, nor an event without its change; the use case publishes nothing |
+| Published contracts | `orders.order-placed.v1`, `customers.customer-registered.v1` in each module's `application/ports/published` | what a module announces: plain, versioned data (ids only, no personal data), the second public surface of a module; the repositories map domain events to them |
+| Subscribers | `loyalty/infrastructure/subscribers` | the second legal crossing: loyalty reacts to both contracts by calling its own use cases, idempotently (one award per order, one welcome per customer) |
+| Outbox relay + event bus + audit log | `platform/events`, wired in the composition root | after every commit and on a timer, the relay publishes the outboxes on the in-process bus, in order; a failed delivery is retried, and given up and reported after 10 attempts; the audit log subscribes to every event |
 | Migrations | `infrastructure/gateways/migrations` per module | each module owns its tables |
 | Controllers, HTTP request DTO | `infrastructure/controllers` | delivery input → use case request |
-| Platform | `platform/db`, `platform/web`, `platform/events`, `platform/i18n` | the connection, the migration runner, the web framework, the bus, the translator |
+| Platform | `platform/db`, `platform/web`, `platform/events`, `platform/i18n` | the connection, the migration runner, the web framework, the relay and the bus, the translator |
 | Composition roots | production (SQLite) and test (in-memory) | the same HTTP scenarios run against both |
 | Error reasons | `InvalidOrderError` / `InvalidCustomerError` carry a `reason` (`NO_LINES`, `INVALID_EMAIL`, …) | the outer layers map a code to a status and a text; the error's message is for logs |
 | Translator + locale negotiation | `platform/i18n/` and `platform/web/` locale | finding a text, falling back to English, filling `{parameters}`; reading `Accept-Language` is an HTTP detail |
@@ -68,8 +69,10 @@ All three versions keep these tests:
 - a presenter is never shared between requests (a deterministic test on the factory);
 - an unexpected failure never reaches the client with its internals;
 - no `OrderPlaced` is published for an order that was not placed, so it earns no points;
-- an order whose event arrives twice earns its points once;
-- a failing subscriber (loyalty down) never fails the order: it is placed and the failure is logged;
+- an order or a customer is never stored without its event: when the outbox cannot be written, nothing is;
+- an order whose event arrives twice earns its points once, and a customer is welcomed once;
+- a failing subscriber (loyalty down) never fails the order: it is placed, the event stays in the outbox, and a later
+  drain delivers it; after 10 failed attempts it is given up and reported;
 - a bad `PORT` (`abc`, `0`, `65536`, `1e3`) stops the process at startup, with an error that names the setting;
 - every failure is answered in the language the client asked for (`es-AR` → Spanish), and in English when it asked
   for one the app does not speak.

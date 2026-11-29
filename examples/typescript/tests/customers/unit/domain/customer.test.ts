@@ -8,6 +8,13 @@ describe('Customer entity', () => {
     expect(c.email).toBe('ada@example.com');
   });
 
+  it('records CustomerRegistered when created, hands it over once, and records nothing when read back', () => {
+    const customer = Customer.create({ id: 'c-1', name: 'Ada', email: 'ada@example.com' });
+    expect(customer.pullEvents()).toEqual([{ type: 'CustomerRegistered', customerId: 'c-1' }]);
+    expect(customer.pullEvents()).toEqual([]);
+    expect(Customer.reconstitute({ id: 'c-1', name: 'Ada', email: 'ada@example.com' }).pullEvents()).toEqual([]);
+  });
+
   it('rejects an empty name', () => {
     expect(() => Customer.create({ id: 'c-1', name: '  ', email: 'a@b.co' })).toThrow('name');
   });

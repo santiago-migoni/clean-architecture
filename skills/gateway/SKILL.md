@@ -69,6 +69,7 @@ In the module's `infrastructure/gateways/`, named after the technology when seve
 - **Translate that error, do not let the driver's leak.** Declare the failure on the port's contract (`save` may fail with `EmailAlreadyRegisteredError`, an application error) and have the gateway convert the unique-constraint violation into it. The gateway still enforces no business rule — it reports a persistence fact in the application's vocabulary.
 - **The in-memory repository must honour the same contract** (same error for the same conflict), otherwise use case tests pass against a repository that behaves differently from production.
 - **Each module owns its tables.** No query, `ALTER` or foreign key on another module's tables; `ca_scan` reports it (`table-ownership`).
+- **An entity that records events is saved with them.** In the transaction that stores it, the repository pulls its events, maps them to the module's published contracts and inserts them into the module's own outbox table; after the commit it calls the `afterCommit` function `main/` injected (the relay's drain). Both or neither: when the outbox insert fails, the entity is not stored (see the `event` skill).
 
 ### Step 4: Create an In-Memory Gateway for Testing (on demand)
 Create it the first time a use case test needs a repository — not before, and not as an empty folder. Reuse it afterwards. It lives in `infrastructure/gateways/in-memory/` (`in_memory/` in Python, package `inmemory` in Go).

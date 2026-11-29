@@ -21,7 +21,7 @@ func TestAnInvalidAwardIsRejectedWithAStableReason(t *testing.T) {
 		cents               int
 		reason              InvalidPointsAwardReason
 	}{
-		{"", "c-1", 100, ReasonOrderRequired},
+		{"", "c-1", 100, ReasonSourceRequired},
 		{"o-1", " ", 100, ReasonCustomerRequired},
 		{"o-1", "c-1", -1, ReasonInvalidTotal},
 	} {
@@ -30,5 +30,22 @@ func TestAnInvalidAwardIsRejectedWithAStableReason(t *testing.T) {
 		if !errors.As(err, &invalid) || invalid.Reason != tc.reason || !errors.Is(err, shared.ErrBusinessRule) {
 			t.Errorf("%+v: got %v", tc, err)
 		}
+	}
+}
+
+func TestAWelcomeAwardIsWelcomePointsNamedByTheCustomer(t *testing.T) {
+	a, err := NewWelcomeAward("c-1")
+	if err != nil || a.Source() != SourceWelcome || a.SourceID() != "c-1" || a.CustomerID() != "c-1" || a.Points() != WelcomePoints || WelcomePoints != 10 {
+		t.Fatalf("got %+v, %v", a, err)
+	}
+	if _, err := NewWelcomeAward(" "); !errors.Is(err, ErrInvalidPointsAward) {
+		t.Fatalf("a welcome needs a customer, got %v", err)
+	}
+}
+
+func TestAnAwardFromPersistenceMustHaveAKnownSource(t *testing.T) {
+	var invalid *InvalidPointsAwardError
+	if _, err := ReconstitutePointsAward("REFERRAL", "x", "c-1", 5); !errors.As(err, &invalid) || invalid.Reason != ReasonInvalidSource {
+		t.Fatalf("got %v", err)
 	}
 }

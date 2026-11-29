@@ -106,8 +106,8 @@ A module is a cohesive component (CCP/CRP): it changes and is deployed as a unit
     2. `A/infrastructure/gateways/` implements it by calling `B/application/ports/input/`.
   - **A subscription** — `B/infrastructure/subscribers/` → `A/application/ports/published/`, when B reacts to what A announces and A does not care who listens:
     1. `A/application/ports/published/` declares the **integration event**: plain, versioned data (`orders.order-placed.v1`) that imports nothing but `shared/`.
-    2. `A/infrastructure/` maps its domain event to it and publishes it on the bus `main/` injects (`platform/events/`).
-    3. `B/infrastructure/subscribers/` receives it and calls a use case **of B**, idempotently (an event may arrive twice).
+    2. `A/domain/` records the domain event in the entity; `A/infrastructure/`'s repository maps it to the contract and stores it in **A's own outbox table**, in the same transaction as the change. A relay in `platform/events/`, wired by `main/`, publishes the outboxes on the bus and retries failed deliveries (at least once).
+    3. `B/infrastructure/subscribers/` receives it and calls a use case **of B**, idempotently (an event will arrive twice).
   - Either way, a module's `domain/` refers to another module's entities **by id only** (`customerId`), never by importing them.
 - `shared/` is the only code modules may share. Keep it minimal, pure and free of business policy that belongs to a module.
 - Cycles between modules are forbidden (ADP). A subscription is a dependency too: B may not subscribe to A while A calls B.

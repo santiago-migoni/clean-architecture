@@ -4,6 +4,7 @@
 // The customer is referenced by id only: the `customers` module is never imported.
 
 import { InvalidOrderError } from './errors/invalid-order-error';
+import { orderPlaced, type OrderPlaced } from './events/order-placed';
 
 export type OrderId = string;
 export type OrderStatus = 'PENDING' | 'CANCELLED';
@@ -22,16 +23,28 @@ export interface OrderProps {
 }
 
 export class Order {
+  // Domain events recorded by this instance and not yet handed to the repository, which stores them in the same
+  // transaction as the order (the outbox): an order is never saved without its events, nor an event without its order.
+  private readonly events: OrderPlaced[] = [];
+
   private constructor(private readonly props: OrderProps) {
     this.validate();
   }
 
   static create(props: Omit<OrderProps, 'status'>): Order {
-    return new Order({ ...props, status: 'PENDING' });
+    const order = new Order({ ...props, status: 'PENDING' });
+    order.events.push(orderPlaced(order));
+    return order;
   }
 
+  // Rebuild from persistence: nothing happened, so nothing is recorded.
   static reconstitute(props: OrderProps): Order {
     return new Order(props);
+  }
+
+  /** The events recorded since the last call, oldest first; they are handed over once. */
+  pullEvents(): OrderPlaced[] {
+    return this.events.splice(0);
   }
 
   get id(): OrderId { return this.props.id; }

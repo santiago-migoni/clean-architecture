@@ -7,8 +7,6 @@ import { CustomerNotFoundError } from '../errors/customer-not-found-error';
 import { IOrderRepository } from '../ports/output/order-repository';
 import { ICustomerLookup } from '../ports/output/customer-lookup';
 import { IPlaceOrderOutputPort } from '../ports/output/place-order-output';
-import { IOrderEvents } from '../ports/output/order-events';
-import { orderPlaced } from '../../domain/events/order-placed';
 
 export interface PlaceOrderRequest {
   customerId: string;
@@ -21,7 +19,6 @@ export class PlaceOrderInteractor {
     private readonly repository: IOrderRepository,
     private readonly customerLookup: ICustomerLookup,
     private readonly newId: () => string, // injected: randomness does not belong in business rules
-    private readonly events: IOrderEvents,
   ) {}
 
   async execute(request: PlaceOrderRequest): Promise<void> {
@@ -33,8 +30,9 @@ export class PlaceOrderInteractor {
       if (!(await this.customerLookup.exists(order.customerId))) {
         throw new CustomerNotFoundError(order.customerId);
       }
+      // Saving the order also stores the OrderPlaced event it recorded (the outbox): one transaction, so the
+      // event is never lost and never announced for an order that was not stored. The use case publishes nothing.
       await this.repository.save(order);
-      await this.events.publish(orderPlaced(order)); // only after the order is stored
       this.outputPort.present({ orderId: order.id, status: order.status, totalCents: order.totalCents });
     } catch (error) {
       // Only the failures this use case declares are presented. Anything else (a DB failure, a bug)

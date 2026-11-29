@@ -1,13 +1,16 @@
 """A DOMAIN EVENT: something the business cares about happened. Plain, immutable data.
 
-Why it exists: other modules react to placed orders (loyalty awards points; an audit log records them), and the use
-case must not know who. The infrastructure maps it to the published contract (ports/published).
+Order.create records it; the repository stores it in orders' outbox in the same transaction as the order, and the
+infrastructure maps it to the published contract (ports/published). Other modules react to it (loyalty awards
+points; an audit log records it) and the use case never knows who.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-from ..order import Order
+if TYPE_CHECKING:  # the entity records the event: importing it at runtime would be circular
+    from ..order import Order
 
 
 @dataclass(frozen=True)

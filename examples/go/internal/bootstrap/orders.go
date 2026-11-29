@@ -17,13 +17,13 @@ var ordersMigrations = db.Migration{Module: "orders", Files: ordersgateways.Migr
 // composeOrders returns the PlaceOrder factory. getCustomer is customers' INPUT port: the only legal
 // cross-module link. Presenters are stateful, so every request gets a NEW presenter, interactor and controller,
 // in the request's locale.
-func composeOrders(orders ordersoutput.OrderRepository, events ordersoutput.OrderEvents, newID func() string,
-	getCustomer customersinput.GetCustomer, defaultLocale string) func(locale string) web.PlaceOrderPair {
+func composeOrders(orders ordersoutput.OrderRepository, newID func() string, getCustomer customersinput.GetCustomer,
+	defaultLocale string) func(locale string) web.PlaceOrderPair {
 	customers := ordersgateways.NewCustomerLookupGateway(getCustomer)
 	t := i18n.New(orderspresenters.Messages, defaultLocale)
 	return func(locale string) web.PlaceOrderPair {
 		presenter := orderspresenters.NewPlaceOrder(t, locale)
-		interactor := ordersinteractors.NewPlaceOrder(presenter, orders, customers, newID, events)
+		interactor := ordersinteractors.NewPlaceOrder(presenter, orders, customers, newID)
 		return web.PlaceOrderPair{Presenter: presenter, Controller: orderscontrollers.NewPlaceOrder(interactor)}
 	}
 }

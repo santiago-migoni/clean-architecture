@@ -78,8 +78,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # Pin the plugin to a commit or tag for reproducible builds: github:santiago-migoni/clean-architecture#<ref>
-      - run: npx --yes --package=github:santiago-migoni/clean-architecture ca-scan . --strict
+      # Pinned to a release tag, so the build is reproducible; bump it when you update the plugin.
+      - run: npx --yes --package=github:santiago-migoni/clean-architecture#v1.0.0 ca-scan . --strict
 ```
 
 import-linter gives feedback before commit; `ca-scan` adds SQL placement, table ownership and cycles.

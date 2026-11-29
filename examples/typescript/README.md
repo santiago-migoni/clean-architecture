@@ -44,36 +44,38 @@ curl -X POST localhost:3000/orders -H 'content-type: application/json' \
 src/
 ├── modules/
 │   ├── customers/
-│   │   ├── domain/            customer.ts, errors/invalid-customer-error.ts
+│   │   ├── domain/            customer.ts, errors/invalid-customer-error.ts, events/customer-registered.ts
 │   │   ├── application/
 │   │   │   ├── ports/input/   get-customer.ts        ← public surface: orders calls it
+│   │   │   ├── ports/published/ customer-registered-v1.ts ← public surface: loyalty subscribes to it
 │   │   │   ├── ports/output/  customer-repository.ts
 │   │   │   ├── errors/        email-already-registered-error.ts
 │   │   │   └── interactors/   get-customer.ts, register-customer.ts
 │   │   └── infrastructure/
 │   │       ├── controllers/   register-customer-controller.ts, get-customer-controller.ts, register-customer-http-request.ts
-│   │       └── gateways/      sql-customer-repository.ts, customer-persistence-model.ts, in-memory/, migrations/
+│   │       └── gateways/      sql-customer-repository.ts, sql-customer-outbox.ts, published-customer-events.ts,
+│   │                          customer-persistence-model.ts, in-memory/, migrations/
 │   └── orders/
 │       ├── domain/            order.ts, errors/invalid-order-error.ts, events/order-placed.ts
 │       ├── application/
 │       │   ├── ports/published/ order-placed-v1.ts     ← public surface: loyalty subscribes to it
-│       │   ├── ports/output/  order-repository.ts, customer-lookup.ts, place-order-output.ts, order-events.ts
+│       │   ├── ports/output/  order-repository.ts, customer-lookup.ts, place-order-output.ts
 │       │   ├── errors/        customer-not-found-error.ts
 │       │   └── interactors/   place-order.ts
 │       └── infrastructure/
 │           ├── controllers/   place-order-controller.ts, place-order-http-request.ts
 │           ├── presenters/    place-order-presenter.ts, place-order-view-model.ts
 │           └── gateways/      sql-order-repository.ts, order-persistence-model.ts, customer-lookup-gateway.ts,
-│                              published-order-events.ts, in-memory/, migrations/
+│                              sql-order-outbox.ts, published-order-events.ts, in-memory/, migrations/
 │   └── loyalty/
 │       ├── domain/            points-award.ts, errors/invalid-points-award-error.ts
-│       ├── application/       interactors/{award-points,get-points}.ts · ports/output/award-repository.ts
+│       ├── application/       interactors/{award-points,award-welcome-bonus,get-points}.ts · ports/output/award-repository.ts
 │       └── infrastructure/
-│           ├── subscribers/   order-placed-subscriber.ts   ← imports orders' published contract
+│           ├── subscribers/   order-placed-subscriber.ts, customer-registered-subscriber.ts ← import the published contracts
 │           ├── controllers/   get-points-controller.ts
 │           └── gateways/      sql-award-repository.ts, in-memory/, migrations/
 ├── shared/                    domain-error.ts   ← base of every module's domain error
-├── platform/                  db/{connection,migrate}.ts · events/in-process-bus.ts · i18n/translator.ts · web/{app,routes,place-order-route,locale,messages}.ts
+├── platform/                  db/{connection,migrate}.ts · events/{outbox-relay,in-process-bus}.ts · i18n/translator.ts · web/{app,routes,place-order-route,locale,messages}.ts
 └── main/                      index.ts (createApp) · server.ts (listen) · config.ts (loadConfig) · locales.ts · compose/{customers,orders,loyalty}.ts · index.test.ts
 tests/<module>/unit/ (mirrors the module) · tests/<module>/integration/ (flat, gateways) · tests/shared/ · tests/e2e/
 ```
@@ -88,8 +90,8 @@ tests/<module>/unit/ (mirrors the module) · tests/<module>/integration/ (flat, 
 | **Humble Object** | `place-order-presenter.ts` holds the logic and is tested without HTTP; `platform/web/place-order-route.ts` only reads it and sends |
 | **Infrastructure is injected** | gateways take the DB connection in their constructor and never import `platform/`; `src/main/` is the only place that instantiates concrete classes |
 | **Typed errors** | `domain/errors/` (entity rules) and `application/errors/` (use case failures) are mapped by `instanceof` in controllers/presenters, never by message text |
-| **Domain events** | `PlaceOrder` publishes `OrderPlaced` through its own port (`order-events.ts`) after the order is stored; the use case tests use `in-memory/recording-order-events.ts` |
-| **Events between modules** | `published-order-events.ts` maps `OrderPlaced` to the published contract `order-placed-v1.ts` and publishes it on the bus (`platform/events/in-process-bus.ts`); `loyalty`'s `order-placed-subscriber.ts` reacts; `main/index.ts` wires the subscription and the audit log. `orders` never imports `loyalty` |
+| **Domain events** | `Order.create` records `OrderPlaced` and `Customer.create` records `CustomerRegistered`; `pullEvents()` hands them to the repository once. The use cases publish nothing |
+| **Events between modules, at least once** | `sql-order-repository.ts` stores the order and its event (mapped by `published-order-events.ts` to `order-placed-v1.ts`) in `orders_outbox`, in one transaction; `platform/events/outbox-relay.ts` reads each module's outbox (`sql-order-outbox.ts`, `sql-customer-outbox.ts`) and publishes on the bus after every commit and on `server.ts`'s timer, retrying failures and giving up after 10 attempts. `loyalty`'s subscribers react idempotently; `main/index.ts` wires the subscriptions and the audit log. Neither `orders` nor `customers` imports `loyalty` |
 | **Shared kernel** | `shared/domain-error.ts`: the base of `InvalidOrderError` and `InvalidCustomerError`; it imports nothing and holds no module's policy |
 | **Translations outside business code** | errors carry a `reason`, never a text for users; `customer-messages.ts` and `place-order-messages.ts` hold each module's texts; `platform/web/locale.ts` negotiates `Accept-Language`; `main/` builds the translators (`platform/i18n/translator.ts`) and lists the locales (`main/locales.ts`) |
 | **Configuration in one place** | `server.ts` is the only line that reads `process.env`; `main/config.ts` validates it once (`loadConfig`, tested in `tests/main/`), and each piece receives only the values it uses |
@@ -101,6 +103,7 @@ tests/<module>/unit/ (mirrors the module) · tests/<module>/integration/ (flat, 
 - **Duplicate email does not destroy data** — an early version used `INSERT OR REPLACE`, which silently deleted the *other* customer. Now: upsert by id, a unique-constraint violation becomes `EmailAlreadyRegisteredError` (409), and a test proves the first customer survives (`tests/customers/integration/…/sql-customer-repository.test.ts`, `tests/e2e/place-order.test.ts`).
 - **A presenter is never shared between requests** — guarded by a deterministic test on the factory (`tests/e2e/presenter-isolation.test.ts`). A concurrency test over this synchronous stack cannot detect sharing; it passed with the bug.
 - **No leaked internals** — an unexpected failure reaches the client as `Unexpected error`, never the driver message.
+- **No event is lost, none is announced for nothing** — when the outbox cannot be written the order is not stored either (`tests/orders/integration/sql-order-repository.test.ts`); with loyalty down the order is still placed, and a later drain delivers its event; after 10 failed attempts the event is given up and reported (`tests/e2e/place-order.test.ts`, `tests/platform/outbox-relay.test.ts`).
 
 ## Out of scope
 

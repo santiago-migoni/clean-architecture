@@ -2,6 +2,7 @@ package gateways
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	customersinput "example.com/shop/internal/modules/customers/application/ports/input"
@@ -29,11 +30,16 @@ func TestCustomerLookupTranslatesTheAnswerIntoABoolean(t *testing.T) {
 	}
 }
 
-func TestPublishedOrderEventsMapsTheDomainEventToThePublishedContract(t *testing.T) {
-	var sent []published.OrderPlacedV1
-	send := func(_ context.Context, e published.OrderPlacedV1) error { sent = append(sent, e); return nil }
-	_ = NewPublishedOrderEvents(send).Publish(context.Background(), events.OrderPlaced{Type: "OrderPlaced", OrderID: "o-1", CustomerID: "c-1", TotalCents: 2500})
-	if len(sent) != 1 || sent[0] != (published.OrderPlacedV1{OrderID: "o-1", CustomerID: "c-1", TotalCents: 2500}) || sent[0].EventType() != "orders.order-placed.v1" {
-		t.Fatalf("got %+v", sent)
+func TestToPublishedMapsTheDomainEventToThePublishedContractAndThePayloadDecodesBack(t *testing.T) {
+	contract := ToPublished(events.OrderPlaced{Type: "OrderPlaced", OrderID: "o-1", CustomerID: "c-1", TotalCents: 2500})
+	if contract != (published.OrderPlacedV1{OrderID: "o-1", CustomerID: "c-1", TotalCents: 2500}) || contract.EventType() != "orders.order-placed.v1" {
+		t.Fatalf("got %+v", contract)
+	}
+	payload, _ := json.Marshal(contract)
+	if decoded, err := fromPayload(contract.EventType(), payload); err != nil || decoded != contract {
+		t.Fatalf("decoded %+v, %v", decoded, err)
+	}
+	if _, err := fromPayload("orders.unknown.v1", payload); err == nil {
+		t.Fatal("an unknown type must not decode")
 	}
 }

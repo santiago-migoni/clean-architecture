@@ -164,7 +164,7 @@ For each identified architectural boundary:
 - Is the boundary documented?
 - Is the boundary type appropriate (full vs. partial) given the context?
 - For each pair of modules that talk to each other: is the port owned by the caller, is the gateway in the caller's `infrastructure`, and does it call only the other module's `application/ports/input/`?
-- For each event between modules: is the contract plain and versioned in the publisher's `application/ports/published/`, does the subscriber call a use case of its own module, and is the handling idempotent? Is a call used where the caller needs an answer, and an event where it only announces a fact?
+- For each event between modules: is the contract plain and versioned in the publisher's `application/ports/published/`, does the subscriber call a use case of its own module, and is the handling idempotent? Is the event stored in the publisher's own outbox in the same transaction as its change (never published by the use case after the commit), and are failed deliveries retried and, after a maximum, reported? Is a call used where the caller needs an answer, and an event where it only announces a fact?
 
 Score: 0-5 points
 

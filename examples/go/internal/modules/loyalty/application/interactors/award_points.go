@@ -15,8 +15,8 @@ type AwardPointsRequest struct {
 }
 
 type AwardPointsResponse struct {
-	Awarded bool // false when this order had already been awarded
-	Points  int  // the points of this order
+	Awarded bool // false when this source (an order, a welcome) had already been awarded
+	Points  int  // the points of this award
 }
 
 // AwardPoints awards the points of one placed order. It knows nothing of how it is called (an event, a command

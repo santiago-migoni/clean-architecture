@@ -1,14 +1,15 @@
-// Package events delivers integration events to the subscribers bootstrap registered, in the same process. A driver,
-// like the database: replacing it with a broker (and an outbox) changes no module.
+// Package events delivers integration events to the subscribers bootstrap registered, in the same process, and
+// relays what the modules wrote to their outboxes (outbox.go). Drivers, like the database: replacing the bus with a
+// broker changes no module.
 //
-// Delivery is synchronous and in order, after the publisher stored its change. A subscriber that fails (an error or
-// a panic) is reported and never fails the publisher: the order is placed whatever loyalty does. There is no retry:
-// an event whose subscriber failed is lost for that subscriber (at most once). An outbox, written in the same
-// transaction as the change and published afterwards, is what makes it at least once.
+// The bus is fed by the relay, never by a use case. It delivers to every subscriber, in order, recovering a panic,
+// and then reports the ones that failed, so the relay keeps the event and tries again later (at least once). A
+// subscriber may therefore see an event twice: subscribers are idempotent.
 package events
 
 import (
 	"context"
+	"errors"
 	"fmt"
 )
 
@@ -18,14 +19,11 @@ type Event interface{ EventType() string }
 type Handler func(context.Context, Event) error
 
 type Bus struct {
-	byType  map[string][]Handler
-	all     []Handler
-	onError func(error, Event)
+	byType map[string][]Handler
+	all    []Handler
 }
 
-func NewBus(onError func(error, Event)) *Bus {
-	return &Bus{byType: map[string][]Handler{}, onError: onError}
-}
+func NewBus() *Bus { return &Bus{byType: map[string][]Handler{}} }
 
 func (b *Bus) Subscribe(eventType string, h Handler) {
 	b.byType[eventType] = append(b.byType[eventType], h)
@@ -34,12 +32,16 @@ func (b *Bus) Subscribe(eventType string, h Handler) {
 // SubscribeAll receives every event, whatever its type: an audit log, a tracer.
 func (b *Bus) SubscribeAll(h Handler) { b.all = append(b.all, h) }
 
-// Publish never returns a subscriber's failure: it reports it and goes on with the next subscriber.
+// Publish delivers to every subscriber, even after one fails, and returns their failures joined (nil if none).
 func (b *Bus) Publish(ctx context.Context, e Event) error {
+	var failures []error
 	for _, h := range append(append([]Handler{}, b.byType[e.EventType()]...), b.all...) {
 		if err := deliver(ctx, h, e); err != nil {
-			b.onError(err, e)
+			failures = append(failures, err)
 		}
+	}
+	if len(failures) > 0 {
+		return fmt.Errorf("%d subscriber(s) failed on %s: %w", len(failures), e.EventType(), errors.Join(failures...))
 	}
 	return nil
 }

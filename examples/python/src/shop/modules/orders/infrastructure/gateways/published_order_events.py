@@ -1,17 +1,13 @@
-"""Implements OrderEvents by publishing each domain event as orders' integration event.
+"""Maps orders' domain events (its own vocabulary) to its published contracts (what other modules may rely on).
 
-It maps the domain event (orders' own vocabulary) to the published contract (what other modules may rely on). The bus
-is injected by main as a function: this adapter never imports platform.
+Pure: the repositories call it when they write the outbox, so the SQL and the in-memory gateways publish exactly the
+same thing. CONTRACTS turns a stored row back into its contract when the outbox is read.
 """
-from typing import Callable
-
-from ...application.ports.published.order_placed_v1 import OrderPlacedV1
+from ...application.ports.published.order_placed_v1 import ORDER_PLACED_V1, OrderPlacedV1
 from ...domain.events.order_placed import OrderPlaced
 
+CONTRACTS = {ORDER_PLACED_V1: OrderPlacedV1}
 
-class PublishedOrderEvents:
-    def __init__(self, send: Callable[[OrderPlacedV1], None]) -> None:
-        self._send = send
 
-    def publish(self, event: OrderPlaced) -> None:
-        self._send(OrderPlacedV1(order_id=event.order_id, customer_id=event.customer_id, total_cents=event.total_cents))
+def to_published(event: OrderPlaced) -> OrderPlacedV1:
+    return OrderPlacedV1(order_id=event.order_id, customer_id=event.customer_id, total_cents=event.total_cents)

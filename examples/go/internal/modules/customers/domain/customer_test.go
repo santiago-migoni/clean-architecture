@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"example.com/shop/internal/modules/customers/domain/events"
 	"example.com/shop/internal/shared"
 )
 
@@ -30,5 +31,19 @@ func TestInvalidCustomersAreRejectedWithTheModuleAndTheSharedError(t *testing.T)
 func TestReconstituteRunsTheSameInvariants(t *testing.T) {
 	if _, err := ReconstituteCustomer("c-1", "Ada", "broken"); !errors.Is(err, ErrInvalidCustomer) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestANewCustomerRecordsCustomerRegisteredOnceAndAReconstitutedOneRecordsNothing(t *testing.T) {
+	c, _ := NewCustomer("c-1", "Ada", "ada@example.com")
+	got := c.PullEvents()
+	if len(got) != 1 || got[0] != (events.CustomerRegistered{Type: "CustomerRegistered", CustomerID: "c-1"}) {
+		t.Fatalf("got %+v", got)
+	}
+	if again := c.PullEvents(); len(again) != 0 {
+		t.Fatalf("events are handed over once, got %+v", again)
+	}
+	if r, _ := ReconstituteCustomer("c-1", "Ada", "ada@example.com"); len(r.PullEvents()) != 0 {
+		t.Fatal("rebuilding from persistence records nothing")
 	}
 }

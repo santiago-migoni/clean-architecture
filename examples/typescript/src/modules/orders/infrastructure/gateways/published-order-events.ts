@@ -1,14 +1,12 @@
-// Layer: infrastructure. Implements IOrderEvents by publishing each domain event as orders' integration event.
-// It maps the domain event (orders' own vocabulary) to the published contract (what other modules may rely on).
-// The bus is injected by main/ as a function: this adapter never imports platform/.
-import type { IOrderEvents } from '../../application/ports/output/order-events';
+// Layer: infrastructure. Maps orders' domain events (its own vocabulary) to its published contracts (what other
+// modules may rely on). Pure: the repositories call it when they write the outbox, so the SQL and the in-memory
+// gateways publish exactly the same thing.
 import { ORDER_PLACED_V1, type OrderPlacedV1 } from '../../application/ports/published/order-placed-v1';
 import type { OrderPlaced } from '../../domain/events/order-placed';
 
-export class PublishedOrderEvents implements IOrderEvents {
-  constructor(private readonly send: (event: OrderPlacedV1) => Promise<void>) {}
-
-  async publish(event: OrderPlaced): Promise<void> {
-    await this.send({ type: ORDER_PLACED_V1, orderId: event.orderId, customerId: event.customerId, totalCents: event.totalCents });
-  }
-}
+export const toPublished = (event: OrderPlaced): OrderPlacedV1 => ({
+  type: ORDER_PLACED_V1,
+  orderId: event.orderId,
+  customerId: event.customerId,
+  totalCents: event.totalCents,
+});

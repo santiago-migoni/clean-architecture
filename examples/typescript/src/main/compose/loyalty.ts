@@ -7,7 +7,9 @@ import { SqlAwardRepository } from '../../modules/loyalty/infrastructure/gateway
 import type { IAwardRepository } from '../../modules/loyalty/application/ports/output/award-repository';
 import { AwardPointsInteractor } from '../../modules/loyalty/application/interactors/award-points';
 import { GetPointsInteractor } from '../../modules/loyalty/application/interactors/get-points';
+import { AwardWelcomeBonusInteractor } from '../../modules/loyalty/application/interactors/award-welcome-bonus';
 import { OrderPlacedSubscriber } from '../../modules/loyalty/infrastructure/subscribers/order-placed-subscriber';
+import { CustomerRegisteredSubscriber } from '../../modules/loyalty/infrastructure/subscribers/customer-registered-subscriber';
 import { GetPointsController } from '../../modules/loyalty/infrastructure/controllers/get-points-controller';
 
 const sql = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8');
@@ -18,12 +20,13 @@ export const loyaltyMigrations: Migration[] = [
 
 export const sqlAwards = (db: DatabaseSync): IAwardRepository => new SqlAwardRepository(db);
 
-// loyalty needs nothing from another module: it only REACTS to orders' event. main/ subscribes its subscriber.
+// loyalty calls no other module: it only REACTS to orders' and customers' events. main/ subscribes its subscribers.
 export function composeLoyalty(awards: IAwardRepository) {
   const orderPlaced = new OrderPlacedSubscriber(new AwardPointsInteractor(awards));
+  const customerRegistered = new CustomerRegisteredSubscriber(new AwardWelcomeBonusInteractor(awards));
   const getPoints = new GetPointsController(new GetPointsInteractor(awards));
   return {
-    subscribers: { orderPlaced },
+    subscribers: { orderPlaced, customerRegistered },
     routes: { getPoints: (req: Request, res: Response) => getPoints.handle(req, res) },
   };
 }

@@ -62,7 +62,7 @@ All commands are namespaced under `/clean-architecture:`. Every skill has a `des
 | `/clean-architecture:presenter` | Create a Presenter (Humble Object Pattern) |
 | `/clean-architecture:gateway` | Create a Gateway/Repository with data mapper (and cross-module gateways) |
 | `/clean-architecture:boundary` | Define and enforce architectural boundaries |
-| `/clean-architecture:event` | Publish an integration event from one module and react to it in another (bus, subscribers, idempotency) |
+| `/clean-architecture:event` | Publish an integration event from one module and react to it in another, at least once (outbox, relay, idempotent subscribers) |
 | `/clean-architecture:solid` | Audit and fix SOLID principle violations |
 | `/clean-architecture:components` | Audit component cohesion (REP/CCP/CRP) and coupling (ADP/SDP/SAP) |
 | `/clean-architecture:check` | Full Dependency Rule and Module Rule violation scan |
@@ -108,7 +108,7 @@ Embedded SQL is read only from string literals (never comments) that start like 
 
 Source files in any other language (Java, Kotlin, C#, …) are **reported as not checked** and the project gets no health score, instead of a misleading 100.
 
-The skills are language-neutral: each `SKILL.md` holds the workflow and the checklist, and the code is in `skills/<skill>/references/{typescript,python,go}.md` (plus `sql.md` for the gateway), one complete example per language on the same `orders`/`customers` domain (plus `loyalty`, which reacts to orders' events, in the `event` skill). Claude reads only the reference for the project's language. Every code block there must parse with its language's own parser (`node scripts/check-snippets.mjs`, run in CI with `--strict`), so the examples use concrete names, never placeholders.
+The skills are language-neutral: each `SKILL.md` holds the workflow and the checklist, and the code is in `skills/<skill>/references/{typescript,python,go}.md` (plus `sql.md` for the gateway), one complete example per language on the same `orders`/`customers` domain (plus `loyalty`, which reacts to the events of both, in the `event` skill). Claude reads only the reference for the project's language. Every code block there must parse with its language's own parser (`node scripts/check-snippets.mjs`, run in CI with `--strict`), so the examples use concrete names, never placeholders.
 
 Each profile is verified against its example in [`examples/<language>/`](examples) (SQL against the Go example, whose queries and migrations are `.sql` files): a real application with its own tests, which `verify:example` scans clean and then with planted violations. Adding a language means adding a profile, its example and its checks — the rules themselves do not change.
 
@@ -117,10 +117,10 @@ Each profile is verified against its example in [`examples/<language>/`](example
 The same checks as the `ca_scan` and `ca_cycles` tools, without Claude Code, for CI and the terminal: both axes, SQL placement and table ownership, configuration and i18n placement, and cycles between components. Node.js only, no dependencies.
 
 ```bash
-npx --yes --package=github:santiago-migoni/clean-architecture ca-scan . --strict
+npx --yes --package=github:santiago-migoni/clean-architecture#v1.0.0 ca-scan . --strict
 ```
 
-Options: `--json` (the full report), `--strict` (warnings fail too). Exit codes: `0` clean, `1` violations or cycles, `2` not reliable (no file in the layout, a legacy layout, or code in a language without a profile), `64` bad usage. Pin a commit or tag (`…/clean-architecture#<ref>`) for reproducible CI. A ready GitHub Actions job is in the `init` skill's references.
+Options: `--json` (the full report), `--strict` (warnings fail too). Exit codes: `0` clean, `1` violations or cycles, `2` not reliable (no file in the layout, a legacy layout, or code in a language without a profile), `64` bad usage. The command is pinned to the `v1.0.0` tag, so CI is reproducible; change the tag when you update the plugin. A ready GitHub Actions job is in the `init` skill's references.
 
 Native linters for faster feedback in the editor — ESLint with `eslint-plugin-boundaries`, import-linter, go-arch-lint — are configured in the same references, and `scripts/check-linters.mjs` proves each configuration in both directions in this repository's CI.
 

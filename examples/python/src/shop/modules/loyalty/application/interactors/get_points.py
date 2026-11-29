@@ -1,7 +1,7 @@
 """The points a customer has.
 
 A customer loyalty never heard of has 0: loyalty does not ask the customers module whether the customer exists, and it
-may not have received an order event yet.
+may not have received its events yet.
 """
 from dataclasses import dataclass
 

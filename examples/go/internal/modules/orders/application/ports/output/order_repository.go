@@ -9,5 +9,6 @@ import (
 
 type OrderRepository interface {
 	FindByID(ctx context.Context, id string) (*domain.Order, error) // nil, nil when absent
+	// Save stores the order AND the events it recorded (order.PullEvents()), atomically: both or neither.
 	Save(ctx context.Context, order *domain.Order) error
 }

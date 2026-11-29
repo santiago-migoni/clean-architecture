@@ -10,9 +10,8 @@ from shop.modules.orders.application.interactors.place_order import (
     PlaceOrderRequest,
 )
 from shop.modules.orders.domain.errors import InvalidOrderError
-from shop.modules.orders.domain.events.order_placed import OrderPlaced
+from shop.modules.orders.application.ports.published.order_placed_v1 import OrderPlacedV1
 from shop.modules.orders.infrastructure.gateways.in_memory.order_in_memory_repository import OrderInMemoryRepository
-from shop.modules.orders.infrastructure.gateways.in_memory.recording_order_events import RecordingOrderEvents
 
 LINES = (PlaceOrderLine("p1", 2, 1000),)
 
@@ -40,23 +39,23 @@ class Customers:
 
 
 def make(exists=True):
-    output, orders, customers, events = Output(), OrderInMemoryRepository(), Customers(exists), RecordingOrderEvents()
-    return PlaceOrderInteractor(output, orders, customers, lambda: "o-1", events), output, orders, customers, events
+    output, orders, customers = Output(), OrderInMemoryRepository(), Customers(exists)
+    return PlaceOrderInteractor(output, orders, customers, lambda: "o-1"), output, orders, customers, orders.outbox
 
 
-def test_presents_the_response_and_publishes_order_placed():
-    interactor, output, orders, _, events = make()
+def test_presents_the_response_and_stores_order_placed_with_the_order():
+    interactor, output, orders, _, outbox = make()
     interactor.execute(PlaceOrderRequest("c-1", LINES))
     assert [(r.order_id, r.status, r.total_cents) for r in output.presented] == [("o-1", "PENDING", 2000)]
     assert len(orders.find_all()) == 1
-    assert events.published == [OrderPlaced("o-1", "c-1", 2000)]
+    assert [row.event for row in outbox.rows] == [OrderPlacedV1("o-1", "c-1", 2000)]
 
 
 def test_an_unknown_customer_is_presented_and_nothing_is_stored_or_published():
-    interactor, output, orders, _, events = make(exists=False)
+    interactor, output, orders, _, outbox = make(exists=False)
     interactor.execute(PlaceOrderRequest("ghost", LINES))
     assert isinstance(output.errors[0], CustomerNotFoundError)
-    assert orders.find_all() == [] and events.published == []
+    assert orders.find_all() == [] and outbox.rows == []
 
 
 def test_a_malformed_order_is_rejected_before_asking_the_customers_module():

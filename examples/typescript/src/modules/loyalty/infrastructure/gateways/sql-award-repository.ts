@@ -6,10 +6,10 @@ export class SqlAwardRepository implements IAwardRepository {
   constructor(private readonly db: DatabaseSync) {}
 
   async add(award: PointsAward): Promise<boolean> {
-    // ON CONFLICT DO NOTHING: a second award for the same order is ignored, never added and never replaced.
+    // ON CONFLICT DO NOTHING: a second award for the same source is ignored, never added and never replaced.
     const result = this.db
-      .prepare('INSERT INTO loyalty_awards (order_id, customer_id, points) VALUES (?, ?, ?) ON CONFLICT(order_id) DO NOTHING')
-      .run(award.orderId, award.customerId, award.points);
+      .prepare('INSERT INTO loyalty_awards (source, source_id, customer_id, points) VALUES (?, ?, ?, ?) ON CONFLICT(source, source_id) DO NOTHING')
+      .run(award.source, award.sourceId, award.customerId, award.points);
     return Number(result.changes) === 1;
   }
 

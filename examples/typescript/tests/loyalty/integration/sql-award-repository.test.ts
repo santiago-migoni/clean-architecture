@@ -22,6 +22,13 @@ describe('SqlAwardRepository (real SQL, in-memory SQLite)', () => {
     expect(await awards.pointsOf('ghost')).toBe(0);
   });
 
+  it('keeps one award per source: a welcome and an order with the same id do not collide', async () => {
+    expect(await awards.add(PointsAward.welcome('c-1'))).toBe(true);
+    expect(await awards.add(PointsAward.welcome('c-1'))).toBe(false);
+    expect(await awards.add(PointsAward.forOrder('c-1', 'c-1', 500))).toBe(true); // an order whose id happens to be c-1
+    expect(await awards.pointsOf('c-1')).toBe(15);
+  });
+
   it('ignores a second award for the same order: never added, never replaced', async () => {
     expect(await awards.add(PointsAward.forOrder('o-1', 'c-1', 1000))).toBe(true);
     expect(await awards.add(PointsAward.forOrder('o-1', 'c-1', 99900))).toBe(false);
