@@ -302,12 +302,17 @@ try {
         'orders/application/ports/published/planted-contract.ts': "import { Order } from '../../../domain/order';\nexport type V = Order;\n",
         'loyalty/application/interactors/planted-subscribe.ts': "import type { OrderPlacedV1 } from '../../../orders/application/ports/published/order-placed-v1';\n",
         'loyalty/infrastructure/subscribers/planted-legal.ts': "import type { OrderPlacedV1 } from '../../../orders/application/ports/published/order-placed-v1';\n",
+        // delivery: build and deployment files live at the project root or in deploy/, never in the code
+        'orders/Dockerfile': 'FROM scratch\n',
+        '../compose.yaml': 'services: {}\n',
+        'orders/deploy/kustomization.yaml': 'resources: []\n',
       },
       want: ['dependency-rule:planted-outward.ts', 'dependency-rule:planted-dynamic.tsx', 'cross-module:planted-cross.mts',
         'dependency-rule:planted-platform.cjs', 'cross-module:planted-infra.jsx',
         'config-placement:planted-env.ts', 'config-placement:planted-dotenv.ts',
         'i18n-placement:planted-i18n.ts', 'i18n-placement:planted-intl.ts',
-        'published-contract:planted-contract.ts', 'cross-module:planted-subscribe.ts'],
+        'published-contract:planted-contract.ts', 'cross-module:planted-subscribe.ts',
+        'delivery-placement:Dockerfile', 'delivery-placement:compose.yaml', 'delivery-placement:kustomization.yaml'],
     },
     python: {
       dir: join(ROOT, 'examples/python'),
@@ -332,12 +337,17 @@ try {
         'orders/application/ports/published/planted_contract.py': 'from ...domain.order import Order\n',
         'loyalty/application/interactors/planted_subscribe.py': 'from shop.modules.orders.application.ports.published.order_placed_v1 import OrderPlacedV1\n',
         'loyalty/infrastructure/subscribers/planted_legal.py': 'from shop.modules.orders.application.ports.published.order_placed_v1 import OrderPlacedV1\n',
+        // delivery: build and deployment files live at the project root or in deploy/, never in the code
+        'orders/Dockerfile': 'FROM scratch\n',
+        '../compose.yaml': 'services: {}\n',
+        'orders/deploy/kustomization.yaml': 'resources: []\n',
       },
       want: ['dependency-rule:planted_outward.py', 'cross-module:planted_cross.py', 'dependency-rule:planted_platform.py',
         'cross-module:planted_infra.py',
         'config-placement:planted_env.py', 'config-placement:planted_getenv.py', 'config-placement:planted_settings.py',
         'i18n-placement:planted_gettext.py', 'i18n-placement:planted_babel.py',
-        'published-contract:planted_contract.py', 'cross-module:planted_subscribe.py'],
+        'published-contract:planted_contract.py', 'cross-module:planted_subscribe.py',
+        'delivery-placement:Dockerfile', 'delivery-placement:compose.yaml', 'delivery-placement:kustomization.yaml'],
     },
     go: {
       dir: join(ROOT, 'examples/go'),
@@ -363,11 +373,16 @@ try {
         'orders/application/ports/published/planted_contract.go': 'package published\n\nimport _ "example.com/shop/internal/modules/orders/domain"\n',
         'loyalty/application/interactors/planted_subscribe.go': 'package interactors\n\nimport _ "example.com/shop/internal/modules/orders/application/ports/published"\n',
         'loyalty/infrastructure/subscribers/planted_legal.go': 'package subscribers\n\nimport _ "example.com/shop/internal/modules/orders/application/ports/published"\n',
+        // delivery: build and deployment files live at the project root or in deploy/, never in the code
+        'orders/Dockerfile': 'FROM scratch\n',
+        '../compose.yaml': 'services: {}\n',
+        'orders/deploy/kustomization.yaml': 'resources: []\n',
       },
       want: ['dependency-rule:planted_outward.go', 'cross-module:planted_cross.go', 'dependency-rule:planted_platform.go',
         'cross-module:planted_infra.go', 'config-placement:planted_env.go', 'config-placement:planted_viper.go',
         'i18n-placement:planted_i18n.go', 'i18n-placement:planted_message.go',
-        'published-contract:planted_contract.go', 'cross-module:planted_subscribe.go'],
+        'published-contract:planted_contract.go', 'cross-module:planted_subscribe.go',
+        'delivery-placement:Dockerfile', 'delivery-placement:compose.yaml', 'delivery-placement:kustomization.yaml'],
     },
     sql: {
       // SQL has no project of its own: it is checked on the Go example, whose queries and migrations are .sql files.
@@ -424,6 +439,14 @@ try {
     const lh = runHookStdin(outwardFile, planted);
     check(`${lang}: the hook warns on the first planted violation`, lh.status === 0 && lh.stderr.includes('ARCHITECTURE RULE VIOLATION'),
       lh.stderr || '(no output)');
+    if (spec.plant['orders/Dockerfile']) {
+      const dh = runHookStdin(join(planted, spec.modules, 'orders/Dockerfile'), planted);
+      check(`${lang}: the hook warns on a Dockerfile inside a module`, dh.status === 0 && dh.stderr.includes('Dockerfile is inside module "orders"'),
+        dh.stderr || '(no output)');
+      const rh = runHookStdin(join(planted, 'Dockerfile'), planted);
+      check(`${lang}: the hook is silent on the example's own Dockerfile at the project root`, rh.status === 0 && rh.stderr === '',
+        rh.stderr || '(no output)');
+    }
   }
 
   // A subscription is a dependency too: customers subscribing to orders while orders calls customers is a cycle.
@@ -565,7 +588,7 @@ try {
 
   // ── 9. skills are language-neutral; code lives in per-language references that parse ─────
   console.log('\n[9] SKILL.md files carry no code; references cover every language and parse');
-  const CODE_LANGS = /^```(typescript|ts|tsx|javascript|js|python|py|go|golang|java|kotlin|csharp|cs|rust|ruby|php|sql)\s*$/m;
+  const CODE_LANGS = /^```(typescript|ts|tsx|javascript|js|python|py|go|golang|java|kotlin|csharp|cs|rust|ruby|php|sql|dockerfile|yaml|yml|json)\s*$/m;
   const REF_LANGS = ['typescript', 'python', 'go'];
   for (const name of readdirSync(SKILLS).sort()) {
     const md = readFileSync(join(SKILLS, name, 'SKILL.md'), 'utf8');
@@ -574,6 +597,13 @@ try {
     if (!existsSync(refs)) continue;
     const missing = REF_LANGS.filter((l) => !existsSync(join(refs, `${l}.md`)) || !md.includes(`references/${l}.md`));
     check(`skills/${name}: references for ${REF_LANGS.join(', ')} exist and SKILL.md links them`, missing.length === 0, missing.join(', '));
+  }
+  // The deploy references show each example's build files verbatim: a change to one is made to the other.
+  for (const lang of REF_LANGS) {
+    const ref = readFileSync(join(SKILLS, 'deploy/references', `${lang}.md`), 'utf8');
+    const stale = ['Dockerfile', '.dockerignore', 'compose.yaml'].filter((f) => !ref.includes(readFileSync(join(ROOT, 'examples', lang, f), 'utf8')));
+    check(`skills/deploy: references/${lang}.md shows examples/${lang}'s Dockerfile, .dockerignore and compose.yaml as they are`,
+      stale.length === 0, stale.join(', '));
   }
   const snippets = checkSnippets();
   check(`every code block in the references parses (${snippets.checked} checked)`, snippets.failures.length === 0, snippets.failures.join('\n         '));

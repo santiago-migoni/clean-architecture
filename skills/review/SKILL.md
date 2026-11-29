@@ -151,6 +151,7 @@ Check the composition root (`main/`, or `bootstrap/` + `cmd/` in Go):
 - Is each module composed by its own `compose<Module>` function, with modules connected **only through input ports**?
 - Does `platform/` avoid instantiating interactors and gateways (it only registers routes and creates connections)?
 - Is the configuration read only here, once, validated at startup, and passed to each piece as the values it uses (`config-placement`)?
+- Is every entry point a stage of the `Dockerfile` at the project root, with no configuration baked into the image, and no build or deployment file inside the code (`delivery-placement`)? Do the migrations and the outbox relay run where the `deploy` skill says for the number of replicas and the kind of bus?
 
 Score: 0-5 points
 

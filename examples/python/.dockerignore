@@ -1,0 +1,6 @@
+# Only what the image runs: pyproject.toml and src/. Never tests, docs, local data or secrets.
+*
+!pyproject.toml
+!src/
+**/__pycache__
+**/*.egg-info

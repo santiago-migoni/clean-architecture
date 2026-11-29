@@ -151,3 +151,30 @@ jobs:
 
       - name: ESLint, import-linter and go-arch-lint pass when clean and fail on planted violations
         run: node scripts/check-linters.mjs --strict
+
+  # Each example's image: it builds, answers over HTTP, keeps its data in a volume and refuses a wrong setting.
+  images:
+    name: Image (${{ matrix.example }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - example: typescript
+            port: 3000
+          - example: python
+            port: 8000
+          - example: go
+            port: 8080
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the api stage
+        run: docker build --target api -t shop-${{ matrix.example }} examples/${{ matrix.example }}
+
+      - name: Run it and call it (GET /customers/ghost is a 404; data survives a restart; PORT=nope stops it)
+        run: scripts/smoke-image.sh shop-${{ matrix.example }} ${{ matrix.port }}
+
+      - name: The compose file is valid
+        working-directory: examples/${{ matrix.example }}
+        run: docker compose config --quiet

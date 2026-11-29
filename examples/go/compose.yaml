@@ -1,0 +1,16 @@
+# Local run of the api image: `docker compose up --build`. The configuration comes from here, not from the image.
+services:
+  api:
+    build:
+      context: .
+      target: api
+    environment:
+      DB_PATH: /data/shop.db
+      PORT: "8080"
+    ports:
+      - "8080:8080"
+    volumes:
+      - shop-data:/data
+
+volumes:
+  shop-data:

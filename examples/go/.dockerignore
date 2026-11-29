@@ -1,0 +1,7 @@
+# Only what the image builds: go.mod, go.sum, cmd/ and internal/. Never docs, local data or secrets.
+*
+!go.mod
+!go.sum
+!cmd/
+!internal/
+**/*_test.go

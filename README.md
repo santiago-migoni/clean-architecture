@@ -63,6 +63,7 @@ All commands are namespaced under `/clean-architecture:`. Every skill has a `des
 | `/clean-architecture:gateway` | Create a Gateway/Repository with data mapper (and cross-module gateways) |
 | `/clean-architecture:boundary` | Define and enforce architectural boundaries |
 | `/clean-architecture:event` | Publish an integration event from one module and react to it in another, at least once (outbox, relay, idempotent subscribers) |
+| `/clean-architecture:deploy` | Containerize and deploy: `Dockerfile` (one stage per entry point), `.dockerignore` and `compose.yaml` at the project root, manifests in `deploy/`; where migrations and the outbox relay run |
 | `/clean-architecture:solid` | Audit and fix SOLID principle violations |
 | `/clean-architecture:components` | Audit component cohesion (REP/CCP/CRP) and coupling (ADP/SDP/SAP) |
 | `/clean-architecture:check` | Full Dependency Rule and Module Rule violation scan |
@@ -101,6 +102,8 @@ SQL has no imports: its dependencies are tables. Two rules apply to it, in `.sql
 - **Each module uses only its own tables** (`table-ownership`): a table belongs to the module whose migrations create it, and querying, altering or adding a foreign key to another module's table is reported, as is a table created by two modules.
 
 Configuration has one place too (`config-placement`): only `main/` reads the environment (`process.env`, `os.environ`, `os.Getenv`, …) or imports a configuration loader (`dotenv`, `pydantic-settings`, `viper`, …). Only code is read, never comments or strings; a Go `_test.go` file is its own composition root and may read it.
+
+Build and deployment files stay out of the code (`delivery-placement`): a `Dockerfile`, `Containerfile`, `compose.yaml`, `kustomization.yaml` or Helm `Chart.yaml` inside the code root (`src/`, `internal/`) is reported, HIGH inside a module. They are found by name, in any language, and belong at the project root or in `deploy/`.
 
 Translations stay out of business code (`i18n-placement`): `domain/`, `application/` and `shared/` never import an i18n library (`i18next`, `react-intl`, `gettext`, `babel`, `go-i18n`, …). They return codes; the presenter or controller writes the text in the request's language.
 
@@ -168,7 +171,7 @@ The hook and the MCP server share one rule set (`src/lib/architecture.js`), so t
 
 ## Continuous Integration
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs two jobs on every pull request and on `main`:
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs these jobs on every pull request and on `main`:
 
 | Job | What it guards |
 |---|---|
@@ -176,6 +179,7 @@ The hook and the MCP server share one rule set (`src/lib/architecture.js`), so t
 | **Example** (Node 22.13.0, 22, 24) | `examples/typescript`: `npm ci` from the lockfile, `tsc`, ESLint with the architecture rules, and its 60 tests. |
 | **Linters** | `scripts/check-linters.mjs --strict`: the ESLint, import-linter and go-arch-lint configurations the skills recommend pass on their clean project and fail on planted violations of each kind, naming every planted file. |
 | **Examples (Python, Go)** | `examples/go` builds, vets and passes its tests with and without the `integration` tag (Go 1.26); `examples/python` installs and passes its tests (Python 3.11). |
+| **Images** (TypeScript, Python, Go) | Each example's `Dockerfile` builds (`--target api`), and `scripts/smoke-image.sh` runs it: `GET /customers/ghost` is a `404`, a customer survives a restart in the `/data` volume, and `PORT=nope` stops the container. |
 
 Run the engine check locally with `npm run verify:example`.
 

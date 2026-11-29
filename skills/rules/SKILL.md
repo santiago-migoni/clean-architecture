@@ -32,6 +32,8 @@ Shown with the TypeScript code root (`src/`); Python and Go place the same tree 
 │   │   └── integration/       # flat: gateway tests against a real DB
 │   └── e2e/
 ├── docs/architecture/         # ARCHITECTURE.md, diagrams, ADRs (never inside src/)
+├── deploy/                    # manifests of an environment (Kubernetes, Helm, Terraform), when one exists
+├── Dockerfile                 # one named stage per entry point; .dockerignore and compose.yaml beside it
 └── <config files>
 ```
 
@@ -45,6 +47,7 @@ Shown with the TypeScript code root (`src/`); Python and Go place the same tree 
 - Documentation lives only in `docs/architecture/`.
 - One entry point → one composition root (`src/main/index` in TypeScript). Several (api, worker, cli) → one per entry point (`src/main/<app>/index`, `main/<app>/__main__.py`, `cmd/<app>/main.go`), all sharing the modules. A monorepo (`apps/`, `packages/`) is justified only for separately deployed artifacts.
 - Database migrations live with their module (`infrastructure/gateways/migrations/`); the connection and the runner live in `platform/db/`.
+- Build and deployment files (`Dockerfile`, `.dockerignore`, `compose.yaml`) live at the project root, and an environment's manifests in `deploy/`: never inside the code, never inside a module (rule 14).
 
 File names are kebab-case: `create-order`, `order-repository`, `sql-order-repository`, unless the language's conventions below say otherwise.
 
@@ -177,6 +180,14 @@ Text for users is a detail of delivery: business code returns codes, the outer l
 - Each module owns its **catalog**, beside the adapter that writes the text (a controller or a presenter); removing the module removes its texts. The translator is a driver in `platform/i18n/`, injected by `main/`, which also decides which locales the app speaks. Every catalog provides every locale.
 - A fact of the domain (the currency of an amount) is data, not language: only how it is written may follow the locale.
 
+### 14. Delivery
+How the application is built and deployed is a detail, like the database and the web: the modules never know it.
+- `Dockerfile`, `.dockerignore` and `compose.yaml` live at the project root; the manifests of an environment (Kubernetes, Helm, Terraform) in `deploy/`. None of them inside the code root (`src/`, `internal/`), and never inside a module (`delivery-placement`).
+- **One image per entry point**: each `main/<app>/` (Go: `cmd/<app>/`) is a named stage of the one `Dockerfile`. Every image contains all the modules and starts its entry point, nothing else.
+- **No configuration in the image**: the environment sets the variables, `main/` validates them at startup (rule 12), and a wrong value stops the container before it serves.
+- **Migrations** stay with their modules and run through the runner in `platform/db/`: at the api's startup with one replica; in a `migrate` entry point run once before the rollout with several.
+- **The outbox relay** runs in the process that holds the subscribers (the api, on a timer) while the bus is in process; a `worker` entry point drains the outboxes when the bus is an external broker.
+
 ## When Reviewing or Writing Code
 
 Always check:
@@ -191,6 +202,7 @@ Always check:
 9. Does any module's SQL use a table that another module's migrations create?
 10. Does any code outside `main/` read the environment or load configuration?
 11. Does `domain/` or `application/` produce text for users, or import an i18n library?
+12. Is any build or deployment file (`Dockerfile`, `compose.yaml`, a manifest) inside the code or a module? Does any image bake in configuration?
 
 ## Available Skills
 
@@ -211,5 +223,6 @@ Where a skill takes `<module>/<Name>`, the module prefix selects the folder unde
 - `/clean-architecture:review` — Full architecture review
 - `/clean-architecture:test [module/Name]` — Create compliant tests
 - `/clean-architecture:main` — Create/update composition root
+- `/clean-architecture:deploy [entry point]` — Containerize and deploy (one image per entry point)
 - `/clean-architecture:diagram` — Generate architecture diagrams
 - `/clean-architecture:migrate [path]` — Migrate existing code

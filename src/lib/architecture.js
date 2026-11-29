@@ -449,3 +449,47 @@ export function findViolations(file, srcDir, content, ctx = {}) {
   out.push(...findPackageViolations(file, srcDir, rel, layerDef, mod, content));
   return out;
 }
+
+// ── Delivery ───────────────────────────────────────────────────────────────
+
+/**
+ * Files that say how the application is built and deployed, recognised by name (they have no language):
+ * Dockerfile, Dockerfile.<x>, <x>.Dockerfile, Containerfile, compose.yaml, docker-compose*.yml,
+ * kustomization.yaml (Kubernetes) and Chart.yaml (Helm).
+ */
+const DELIVERY_FILE = /^(Dockerfile(\..+)?|.+\.[Dd]ockerfile|Containerfile(\..+)?|(docker-)?compose([.-].+)?\.ya?ml|kustomization\.ya?ml|Chart\.ya?ml)$/;
+
+export function isDeliveryFile(name) {
+  return DELIVERY_FILE.test(name);
+}
+
+/**
+ * The delivery axis: how the application is packaged and deployed is a detail of delivery, like platform/ and main/,
+ * and lives at the project root (Dockerfile, compose.yaml) or in deploy/ — never inside the code root (src/,
+ * internal/), and least of all inside a module, which must not know how it is delivered.
+ * `relPath` is relative to the project root. Returns the violation, or null.
+ */
+export function findDeliveryViolation(relPath) {
+  const segs = toPosix(relPath).split('/').filter((s) => s !== '' && s !== '.');
+  const name = segs.pop();
+  if (!name || !isDeliveryFile(name)) return null;
+  const { layer, module } = classifyPath(segs.join('/') + '/x');
+  const inCodeRoot = Boolean(layer || module) || segs.some((s) => s === 'src' || s === 'internal');
+  if (!inCodeRoot) return null;
+  const where = module ? `module "${module}"` : layer ? `${layer.layer}/` : 'the code root';
+  return {
+    severity: module ? 'HIGH' : 'MEDIUM',
+    rule: 'delivery-placement',
+    layer: layer ? layer.layer : null,
+    module: module ?? null,
+    import: null,
+    what: `${name} is inside ${where}`,
+    message: module
+      ? 'a module must not know how it is delivered: build and deployment files live outside the code'
+      : 'build and deployment files are details of delivery: they live at the project root or in deploy/, not in the code',
+    fix:
+      'Move it to the project root (Dockerfile, .dockerignore, compose.yaml) or to deploy/ (Kubernetes, Helm, ' +
+      'Terraform). One Dockerfile builds every entry point, one named stage each (main/<app>, cmd/<app>); every image ' +
+      'contains all the modules and starts its entry point.',
+  };
+}
