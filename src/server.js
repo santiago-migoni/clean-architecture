@@ -308,7 +308,7 @@ function handleMessage(msg) {
     ok(id, {
       protocolVersion: '2024-11-05',
       capabilities: { tools: {} },
-      serverInfo: { name: 'clean-architecture', version: '1.1.0' },
+      serverInfo: { name: 'clean-architecture', version: '1.2.0' },
     });
     return;
   }
