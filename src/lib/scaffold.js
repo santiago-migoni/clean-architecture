@@ -179,10 +179,15 @@ export function planScaffold(args, readFile) {
   const ctx = {
     domain,
     app: toKebab(domain).replace(/-/g, '') || 'app',
-    pkg: layout.moduleName(pyName || (args.domain ? domain : 'app')) || 'app',
+    pkg: layout.moduleName(pyName || (args.domain ? domain : '')) || null,
     hasPyproject: Boolean(pyproject),
     goModule: lang === 'go' ? /^module[ \t]+(\S+)/m.exec(readFile('go.mod') ?? '')?.[1] ?? null : null,
   };
+  // Python code lives inside one package named after the project: with neither a domain nor a pyproject.toml
+  // name there is no name to give it, and a made-up one ("app") would end up in every import.
+  if (lang === 'python' && !ctx.pkg) {
+    throw new Error('A Python project needs a package name: pass a domain name (it becomes the package under src/) or run it where pyproject.toml names the project.');
+  }
   if (lang === 'python' && (RESERVED_MODULE_NAMES.has(ctx.pkg) || /^\d/.test(ctx.pkg))) {
     throw new Error(`Package name "${ctx.pkg}" is reserved or invalid: pass a domain name (it becomes the package under src/).`);
   }

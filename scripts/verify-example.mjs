@@ -216,6 +216,10 @@ try {
   else check('scaffold (python): python -m <package>.main runs', pyRun.status === 0, pyRun.stderr);
   const pyNamed = tmpProject('scaffold-py-named'); temps.push(pyNamed);
   writeFileSync(join(pyNamed, 'pyproject.toml'), '[project]\nname = "acme-shop"\nversion = "0.1.0"\n');
+  const pyNoName = tmpProject('scaffold-py-noname'); temps.push(pyNoName);
+  const pyNoNameOut = callTool(pyNoName, 'ca_scaffold', { rootPath: pyNoName, language: 'python', modules: ['orders'] });
+  check('scaffold (python): with no domain and no pyproject.toml it asks for a package name instead of inventing one',
+    typeof pyNoNameOut === 'string' && /needs a package name/.test(pyNoNameOut) && !existsSync(join(pyNoName, 'src')), String(pyNoNameOut).slice(0, 200));
   const pyNamedOut = callTool(pyNamed, 'ca_scaffold', { rootPath: pyNamed, language: 'python', modules: ['orders'] });
   check('scaffold (python): the package is named after pyproject.toml when there is one',
     existsSync(join(pyNamed, 'src/acme_shop/main/__main__.py')) && !pyNamedOut.nextSteps.some((n) => /pyproject/.test(n)), pyNamedOut.created.join(', '));
@@ -541,6 +545,13 @@ try {
   const viaNpx = spawnSync('npx', ['--yes', `--package=${ROOT}`, 'ca-scan', EXAMPLE], { encoding: 'utf8', cwd: tmpdir() });
   if (viaNpx.error) console.log('  skip  ca-scan through npx: npx is not available');
   else check('ca-scan runs as a package bin (npx --package=<plugin> ca-scan)', viaNpx.status === 0, viaNpx.stderr.slice(0, 300));
+  // The docs pin ca-scan to a release tag: it must be the version being released, everywhere.
+  const version = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
+  const pinDocs = ['README.md', ...['typescript', 'python', 'go'].map((l) => `skills/init/references/${l}.md`)];
+  const pins = pinDocs.flatMap((f) => [...readFileSync(join(ROOT, f), 'utf8').matchAll(/github:santiago-migoni\/clean-architecture(#[^\s]*)?/g)]
+    .map((m) => `${f}: ${m[1] ?? '(no tag)'}`));
+  check(`the docs pin ca-scan to the tag of this version (#v${version})`,
+    pins.length >= 4 && pins.every((p) => p.endsWith(`#v${version}`)), pins.join(', '));
 
   // ── 9. skills are language-neutral; code lives in per-language references that parse ─────
   console.log('\n[9] SKILL.md files carry no code; references cover every language and parse');

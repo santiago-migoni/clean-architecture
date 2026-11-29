@@ -12,4 +12,4 @@ This repository is the plugin itself. The rules it teaches live in one place, th
 - `src/lib/scan.js` holds the project-wide analyses (scan, metrics, cycles) used by both the MCP server and the `ca-scan` CLI (`src/cli.js`).
 - A linter configuration recommended by a skill reference must also live in the matching example and pass `node scripts/check-linters.mjs` in both directions.
 - After touching the engine, the hooks or a skill's rules, run `npm run verify:example`: it checks the engine in both directions against `examples/typescript`.
-- Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `package.json` and the `serverInfo` in `src/server.js` together.
+- Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `package.json` and the `serverInfo` in `src/server.js` together, and the `#v<version>` tag that the README and the `init` references pin `ca-scan` to (`verify:example` checks it).
