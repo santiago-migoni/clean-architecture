@@ -96,3 +96,4 @@ How this skill fits with the others. Before: what should exist first. After: wha
 - `/clean-architecture:check` — `delivery-placement`
 - `/clean-architecture:event` — a worker for the relay when the bus is an external broker
 - `/clean-architecture:migrate` — a project that keeps delivery files inside the code
+- `/clean-architecture:diagram` — draw the delivery view (diagram 8)

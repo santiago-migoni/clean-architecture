@@ -363,11 +363,11 @@ function findPackageViolations(file, srcDir, rel, layerDef, mod, content) {
 }
 
 /**
- * Check one file against every axis: layers and modules (imports), SQL (placement and table
- * ownership, when `ctx.tables` is given), configuration (who may read the environment) and
- * translations (who may import an i18n library). Returns [] for files that do not belong to a known layer.
+ * Every check of one file: layers and modules (imports), SQL (placement and table ownership, when `ctx.tables`
+ * is given), configuration (who may read the environment) and translations (who may import an i18n library).
+ * Returns [] for files that do not belong to a known layer. findViolations adds the skill that fixes each one.
  */
-export function findViolations(file, srcDir, content, ctx = {}) {
+function findViolationsOf(file, srcDir, content, ctx = {}) {
   const rel = toPosix(relative(srcDir, file));
   const layerDef = detectLayer(rel);
   if (!layerDef) return [];
@@ -469,7 +469,7 @@ export function isDeliveryFile(name) {
  * internal/), and least of all inside a module, which must not know how it is delivered.
  * `relPath` is relative to the project root. Returns the violation, or null.
  */
-export function findDeliveryViolation(relPath) {
+function findDeliveryViolationOf(relPath) {
   const segs = toPosix(relPath).split('/').filter((s) => s !== '' && s !== '.');
   const name = segs.pop();
   if (!name || !isDeliveryFile(name)) return null;
@@ -492,4 +492,38 @@ export function findDeliveryViolation(relPath) {
       'Terraform). One Dockerfile builds every entry point, one named stage each (main/<app>, cmd/<app>); every image ' +
       'contains all the modules and starts its entry point.',
   };
+}
+
+// ── Which skill fixes what ─────────────────────────────────────────────────
+
+/**
+ * The skill that corrects each rule's violations: every report (ca_scan, ca-scan, the hook) names it beside the fix.
+ * The same table as the Fixes list of the `check` skill; verify-example keeps the two equal.
+ */
+export const SKILL_FOR_RULE = {
+  'dependency-rule': 'usecase',
+  'cross-module': 'boundary',
+  'published-contract': 'event',
+  'sql-placement': 'gateway',
+  'table-ownership': 'gateway',
+  'config-placement': 'main',
+  'i18n-placement': 'presenter',
+  'delivery-placement': 'deploy',
+  cycles: 'components',
+};
+
+const withSkill = (v) => (SKILL_FOR_RULE[v.rule] ? { ...v, skill: `/clean-architecture:${SKILL_FOR_RULE[v.rule]}` } : v);
+
+/**
+ * Check one file against every axis: layers and modules (imports), SQL (placement and table ownership, when
+ * `ctx.tables` is given), configuration and translations. Each violation names the skill that fixes it.
+ */
+export function findViolations(file, srcDir, content, ctx = {}) {
+  return findViolationsOf(file, srcDir, content, ctx).map(withSkill);
+}
+
+/** A build or deployment file inside the code root, with the skill that fixes it; null when it is in place. */
+export function findDeliveryViolation(relPath) {
+  const v = findDeliveryViolationOf(relPath);
+  return v && withSkill(v);
 }

@@ -4,7 +4,7 @@
  */
 import { existsSync, readFileSync } from 'fs';
 import { join, relative } from 'path';
-import { componentOf, detectLayer, fileImports, findDeliveryViolation, findViolations, isDeliveryFile, toPosix } from './architecture.js';
+import { SKILL_FOR_RULE, componentOf, detectLayer, fileImports, findDeliveryViolation, findViolations, isDeliveryFile, toPosix } from './architecture.js';
 import { PROFILES, profileFor, unsupportedLanguageOf } from './languages/index.js';
 import { tableOwnership, walkDelivery, walkSource } from './project.js';
 
@@ -260,6 +260,7 @@ export function projectCycles(root) {
   const fixes = cycles.map((cycle) => ({
     cycle: cycle.join(' → '),
     fix: `Break the cycle by extracting a shared abstraction or introducing a port (DIP) at one of: ${cycle.slice(0, -1).join(' or ')}`,
+    skill: `/clean-architecture:${SKILL_FOR_RULE.cycles}`,
   }));
 
   return {

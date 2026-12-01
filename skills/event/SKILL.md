@@ -115,3 +115,4 @@ How this skill fits with the others. Before: what should exist first. After: wha
 - `/clean-architecture:test` — the entity, the outbox, the relay and the subscriber
 - `/clean-architecture:deploy` — where the relay runs: the api, or a worker with an external broker
 - `/clean-architecture:check` — `published-contract`, `cross-module`, `table-ownership` and cycles
+- `/clean-architecture:diagram` — draw the event flow (diagram 7)

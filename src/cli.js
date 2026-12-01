@@ -60,8 +60,9 @@ for (const v of scan.violations) {
   console.log(`\n  ✗ [${v.severity}] ${v.rule}  ${v.file}`);
   console.log(`    ${v.what} — ${v.message}`);
   console.log(`    Fix: ${v.fix}`);
+  if (v.skill) console.log(`    Skill: ${v.skill}`);
 }
-for (const c of cycles.cycles) console.log(`\n  ✗ cycle ${c.cycle}\n    Fix: ${c.fix}`);
+for (const c of cycles.cycles) console.log(`\n  ✗ cycle ${c.cycle}\n    Fix: ${c.fix}\n    Skill: ${c.skill}`);
 console.log(
   `\n${scan.violations.length} violation(s) (layers ${s.layerViolations}, modules ${s.crossModuleViolations}, SQL ${s.sqlViolations}, config ${s.configViolations}, i18n ${s.i18nViolations}, delivery ${s.deliveryViolations}), ` +
   `${cycles.cyclesFound} cycle(s), ${scan.warnings.length} warning(s).`

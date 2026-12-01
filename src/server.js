@@ -283,6 +283,8 @@ function toolLayerOf(args) {
     importedModule: v.importedModule,
     rule: v.rule,
     message: v.message,
+    fix: v.fix,
+    skill: v.skill,
   }));
 
   return {

@@ -113,6 +113,8 @@ Source files in any other language (Java, Kotlin, C#, …) are **reported as not
 
 The skills are language-neutral: each `SKILL.md` holds the workflow and the checklist, and the code is in `skills/<skill>/references/{typescript,python,go}.md` (plus `sql.md` for the gateway), one complete example per language on the same `orders`/`customers` domain (plus `loyalty`, which reacts to the events of both, in the `event` skill). Claude reads only the reference for the project's language. Every code block there must parse with its language's own parser (`node scripts/check-snippets.mjs`, run in CI with `--strict`), so the examples use concrete names, never placeholders.
 
+Every skill ends with **Related skills**: what should exist before it, what usually comes next, and, for the audits (`check`, `review`, `solid`, `components`), which skill fixes each finding. Every violation that `ca_scan`, `ca-scan` and the hook report names that skill too (`Skill: /clean-architecture:gateway`).
+
 Each profile is verified against its example in [`examples/<language>/`](examples) (SQL against the Go example, whose queries and migrations are `.sql` files): a real application with its own tests, which `verify:example` scans clean and then with planted violations. Adding a language means adding a profile, its example and its checks — the rules themselves do not change.
 
 ## Command line: `ca-scan`

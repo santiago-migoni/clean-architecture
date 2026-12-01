@@ -163,6 +163,7 @@ ARCHITECTURE RULE VIOLATION
   Issue: <importing layer> depends on <imported layer>  |  module "<a>" imports module "<b>" directly
   Detail: <specific description>
   Fix: <concrete action>
+  Skill: /clean-architecture:<the skill that fixes this rule, from Related skills > Fixes>
 
   Before (layer):
     import { SqlOrderRepository } from '../../infrastructure/gateways/sql-order-repository';
@@ -282,5 +283,5 @@ How this skill fits with the others. Before: what should exist first. After: wha
 - `config-placement` → `/clean-architecture:main` — read and validate the configuration once, in main/
 - `i18n-placement` → `/clean-architecture:presenter` — reason codes inside, words in the catalog beside the adapter (or `/clean-architecture:controller`)
 - `delivery-placement` → `/clean-architecture:deploy` — delivery files at the project root or `deploy/`
-- cycles → `/clean-architecture:components` — break the cycle; often a call becomes an event
+- `cycles` → `/clean-architecture:components` — break the cycle; often a call becomes an event
 - legacy layout → `/clean-architecture:migrate` — the layer-first folders into modules
