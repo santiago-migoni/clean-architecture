@@ -180,13 +180,13 @@ export function isLegalCrossModuleImport(fromLayer, toLayer, importedRelPath) {
   return (
     fromLayer === 'infrastructure' &&
     toLayer === 'application' &&
-    /\/(application|app)\/ports\/(input|published)(\/|$)/.test(norm(importedRelPath))
+    /\/application\/ports\/(input|published)(\/|$)/.test(norm(importedRelPath))
   );
 }
 
 /** True for a module's published contracts (integration events): modules/<m>/application/ports/published/. */
 export function isPublishedContract(relPath) {
-  return /\/modules\/[^/]+\/(application|app)\/ports\/published(\/|$)/.test(norm(relPath));
+  return /\/modules\/[^/]+\/application\/ports\/published(\/|$)/.test(norm(relPath));
 }
 
 function severityFor(layer) {
