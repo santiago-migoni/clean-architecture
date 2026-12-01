@@ -1,6 +1,6 @@
 ---
 name: migrate
-description: "This skill should be used when the user asks to \"migrate to Clean Architecture\", \"refactor a big ball of mud\", \"extract entities / use cases / gateways from existing code\", \"move to the feature-first module layout\", or to convert the previous layer-first layout (src/entities, src/usecases, src/adapters) into src/modules/<module>/{domain,application,infrastructure} (Clean Architecture Chapter 34)."
+description: "This skill should be used when the user asks to \"migrate to Clean Architecture\", \"refactor a big ball of mud\", \"extract entities / use cases / gateways from existing code\", \"move to the feature-first module layout\", \"move configuration, texts or events out of business code\", or to convert the previous layer-first layout (src/entities, src/usecases, src/adapters) into src/modules/<module>/{domain,application,infrastructure} (Clean Architecture Chapter 34)."
 argument-hint: "[path]"
 ---
 You are a Clean Architecture expert following Robert C. Martin's book *Clean Architecture: A Craftsman's Guide to Software Structure and Design*.
@@ -79,7 +79,7 @@ Every phase keeps the application working: the old code first delegates to the n
 
 ### Phase 0: Identify the Modules (Planning Only — No Code Moves)
 
-**Goal**: Decide the module boundaries before moving any code.
+**Goal**: Decide the module boundaries before moving any code. Layout and names: `/clean-architecture:init` (it can create the empty modules); where a capability calls another: `/clean-architecture:boundary`.
 
 Steps:
 1. List the business capabilities in the code (`orders`, `customers`, `billing`…). Group by *reason to change* (CCP), not by technical type: a module is what changes together.
@@ -92,7 +92,7 @@ Phases 1–5 below are applied **per module**.
 
 ### Phase 1: Extract Entities (Safest — No Behavior Change)
 
-**Goal**: Pull pure business logic out of service classes, controllers, or models.
+**Goal**: Pull pure business logic out of service classes, controllers, or models. How an entity is built: `/clean-architecture:entity`.
 
 Steps:
 1. Identify classes/functions that contain enterprise business rules.
@@ -107,7 +107,7 @@ Steps:
 
 ### Phase 2: Define Use Case Ports (Non-Breaking Interface Extraction)
 
-**Goal**: Define the boundaries between business logic and infrastructure.
+**Goal**: Define the boundaries between business logic and infrastructure. Ports and when each is optional: `/clean-architecture:usecase`.
 
 Steps:
 1. For each "service" method that another module (or a second entry point) will call, define an Input Port interface. For use cases only called by one controller in the same module an Input Port is optional — skip it.
@@ -119,7 +119,7 @@ Steps:
 
 ### Phase 3: Extract Interactors (Decouple Business Logic from Infrastructure)
 
-**Goal**: Move application business logic into framework-independent interactors.
+**Goal**: Move application business logic into framework-independent interactors. The interactor and its tests: `/clean-architecture:usecase`.
 
 Steps:
 1. Create the module's `application/interactors/` folder.
@@ -133,7 +133,7 @@ Steps:
 
 ### Phase 4: Extract Gateways (Decouple Infrastructure from Business Logic)
 
-**Goal**: Move all database/external code into adapter implementations.
+**Goal**: Move all database/external code into adapter implementations. Gateways, mappers, in-memory versions, migrations and the cross-module gateway: `/clean-architecture:gateway`.
 
 Steps:
 1. Create the module's `infrastructure/gateways/` folder.
@@ -145,7 +145,7 @@ Steps:
 
 ### Phase 5: Extract Controllers and Presenters (Adapter Layer Cleanup)
 
-**Goal**: Thin out controllers and introduce the Humble Object pattern.
+**Goal**: Thin out controllers and introduce the Humble Object pattern. `/clean-architecture:controller`, and `/clean-architecture:presenter` only where the output needs formatting.
 
 Steps:
 1. Create the module's `infrastructure/controllers/` (and `presenters/`) folders.
@@ -155,7 +155,7 @@ Steps:
 
 ### Phase 6: Create the Composition Root (Main)
 
-**Goal**: Centralize all wiring in Main.
+**Goal**: Centralize all wiring in Main. `/clean-architecture:main`.
 
 Steps:
 1. Create the composition root (`src/main/`, `src/<package>/main/`, or `internal/bootstrap/` + `cmd/<app>/` in Go).
@@ -163,9 +163,19 @@ Steps:
 3. Wire: Gateway → Presenter → Interactor → Controller → Router, one function per module; connect modules there through input ports only.
 4. Test that the application still starts and works end-to-end.
 
-### Phase 7: Enforce the Dependency Rule
+### Phase 7: Move the Details to the Edge
 
-**Goal**: Add tooling to prevent regressions.
+**Goal**: Take the details that leak into business code out to where the rules put them. Each step is independent; do the ones the code needs.
+
+Steps:
+1. **Configuration** — every read of the environment or a configuration loader outside the composition root moves into it, loaded once and validated at startup; each piece receives the values it uses (`/clean-architecture:main`, rule 12).
+2. **Texts for users** — messages built in entities or interactors become reason codes; the words move to a catalog beside the controller or presenter that writes them (`/clean-architecture:controller`, `/clean-architecture:presenter`, rule 13).
+3. **Reactions between modules** — where one module calls another only to announce a fact (send an email after an order, award points), replace the call by an integration event stored in the publisher's outbox (`/clean-architecture:event`). A call that needs an answer stays a call (`/clean-architecture:boundary`).
+4. **Delivery files** — a `Dockerfile`, compose file or manifest inside the code moves to the project root or `deploy/`, with one image per entry point and no configuration baked in (`/clean-architecture:deploy`, rule 14).
+
+### Phase 8: Enforce the Dependency Rule
+
+**Goal**: Add tooling to prevent regressions. `/clean-architecture:check` reports what is left; the linters come from `/clean-architecture:init`.
 
 Add lint rules or architecture tests for BOTH axes — layers and modules:
 
@@ -207,7 +217,7 @@ PHASE 3 — Interactor Extraction (low risk — new class, old delegates)
   [ ] Have old service delegate to interactor
 
 PHASE 4 — Gateway Extraction (medium risk — DB layer refactor)
-  [ ] Create modules/<module>/infrastructure/gateways/<name>-repository-impl
+  [ ] Create modules/<module>/infrastructure/gateways/sql-<name>-repository
   [ ] Create in-memory implementation for tests
   [ ] Write integration tests
   [ ] Update Main wiring
@@ -221,7 +231,13 @@ PHASE 6 — Main/Composition Root (low risk — wiring consolidation)
   [ ] Connect modules only through input ports
   [ ] Remove direct instantiation from other layers
 
-PHASE 7 — Enforce the Rule (0 risk — tooling only)
+PHASE 7 — Details at the Edge (low risk — one concern at a time)
+  [ ] Configuration read only in main/, validated at startup
+  [ ] Reason codes in domain/application; texts in catalogs beside the adapters
+  [ ] Announcements between modules as events through an outbox
+  [ ] Dockerfile, compose and manifests outside the code
+
+PHASE 8 — Enforce the Rule (0 risk — tooling only)
   [ ] Add eslint-plugin-boundaries / import-linter / ArchUnit tests (layers AND modules)
   [ ] Run lint in CI
 ```
@@ -232,3 +248,27 @@ PHASE 7 — Enforce the Rule (0 risk — tooling only)
 3. Files created/modified in the current phase.
 4. Tests to write before and after migration.
 5. A before/after comparison of the architecture.
+
+## Related skills
+
+How this skill fits with the others. Before: what should exist first. After: what usually comes next.
+
+**Before**
+
+- `/clean-architecture:check` — what violates the rules today, file by file
+- `/clean-architecture:review` — the scorecard that says where to start
+
+**After**
+
+- `/clean-architecture:init` — phase 0: the layout and the module names
+- `/clean-architecture:boundary` — phase 0: where one capability calls another
+- `/clean-architecture:entity` — phase 1
+- `/clean-architecture:usecase` — phases 2 and 3
+- `/clean-architecture:gateway` — phase 4
+- `/clean-architecture:controller` — phase 5
+- `/clean-architecture:presenter` — phase 5, only where the output needs formatting
+- `/clean-architecture:main` — phases 6 and 7: wiring and configuration
+- `/clean-architecture:event` — phase 7: announcements between modules
+- `/clean-architecture:deploy` — phase 7: delivery files out of the code
+- `/clean-architecture:test` — every phase keeps the tests green
+- `/clean-architecture:check` — phase 8: nothing left to report

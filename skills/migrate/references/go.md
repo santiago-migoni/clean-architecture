@@ -78,6 +78,6 @@ func (f *OrderFacade) Place(ctx context.Context, req ordersinteractors.PlaceOrde
 
 The queries of the old store move to `internal/modules/orders/infrastructure/gateways/` (or a technology-named package such as `postgres`), with the row structs and the mapping beside them; see the `gateway` skill's Go reference. Each module takes only its own tables.
 
-## Phase 7 — enforcement
+## Phase 8 — enforcement
 
 The compiler already forbids import cycles and `internal/` keeps other repositories out, but neither stops one module from importing another. Run `ca-scan` in CI, and optionally go-arch-lint (both in the `init` skill's Go reference): it reads imports through the `go.mod` module path and checks both axes and SQL table ownership.

@@ -204,3 +204,21 @@ FIXES RECOMMENDED: [...]
 2. All cycle violations with specific fix recommendations.
 3. SAP chart showing components vs. Main Sequence.
 4. Prioritized recommendations for restructuring.
+
+## Related skills
+
+How this skill fits with the others. Before: what should exist first. After: what usually comes next. Fixes: which skill corrects each finding.
+
+**Before**
+
+- `/clean-architecture:review` — section 7 points here
+
+**After**
+
+- `/clean-architecture:diagram` — draw the graph it measured
+
+**Fixes**
+
+- a cycle (ADP) → `/clean-architecture:event` — invert one direction: a call becomes an event
+- a cycle between two modules → `/clean-architecture:boundary` — move the port to the caller
+- a stable concrete component (SAP) → `/clean-architecture:usecase` — extract its ports

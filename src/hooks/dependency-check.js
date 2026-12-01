@@ -44,7 +44,7 @@ if (isDeliveryFile(basename(filePath))) {
       `   ✗ ${v.what} — ${v.message}`,
       `     Fix: ${v.fix}`,
       '',
-      '   Run /clean-architecture:deploy for where build and deployment files go.',
+      `   Run ${v.skill} for where build and deployment files go.`,
       '',
     ].join('\n'));
   }
@@ -89,6 +89,7 @@ if (violations.length > 0) {
     ...violations.flatMap((v) => [
       `   ✗ ${v.what} — ${v.message}`,
       `     Fix: ${v.fix}`,
+      ...(v.skill ? [`     Skill: ${v.skill}`] : []),
     ]),
     '',
     '   Run /clean-architecture:check for a full scan.',

@@ -1,6 +1,7 @@
 ---
 name: diagram
 description: "This skill should be used when the user asks to \"draw the architecture\", \"generate architecture diagrams\", \"show the module map\", \"show the dependency graph\", \"create a Mermaid diagram of the layers\", or to document the current structure in docs/architecture/."
+argument-hint: "[path]"
 ---
 You are a Clean Architecture expert following Robert C. Martin's book *Clean Architecture: A Craftsman's Guide to Software Structure and Design*.
 
@@ -18,6 +19,8 @@ Read all files under the code root (`src/`, or `internal/` and `cmd/` in Go) to 
 - All use cases and their input/output ports.
 - All adapters (controllers, presenters, gateways).
 - All inter-module links: each cross-module port, the gateway implementing it, and the other module's input port it calls.
+- All events between modules: each published contract, the entity that records its domain event, the outbox table its repository writes, and each subscriber with the use case it calls.
+- The entry points (`main/<app>/`, `cmd/<app>/`) and the delivery files at the project root: the `Dockerfile` stages, `compose.yaml`, `deploy/`.
 - All inter-component dependencies.
 
 ### Step 2: Generate the Following Diagrams
@@ -75,16 +78,16 @@ MODULE MAP
 │ application/ports/input:  place-order         │        │ application/ports/input:  get-customer    │
 │ application/ports/output: order-repository    │        │ application/ports/output: customer-repo   │
 │                           customer-lookup ◄───┼─ owned │                                           │
-│ application/ports/published: order-placed-v1  │  by    │                                           │
-│ infrastructure/gateways:  customer-lookup-    │ orders │                                           │
+│ application/ports/published: order-placed-v1  │  by    │ application/ports/published:              │
+│ infrastructure/gateways:  customer-lookup-    │ orders │   customer-registered-v1                  │
 │                           gateway ────────────┼────────┼──► get-customer (input port)              │
 └───────────────────────────────────────────────┘        └───────────────────────────────────────────┘
-                        ▲
-                        ┆ subscribes to order-placed-v1
-┌─ modules/loyalty ─────┴───────────────────────┐
-│ infrastructure/subscribers: order-placed-     │
-│                             subscriber        │
-└───────────────────────────────────────────────┘
+                        ▲                                                   ▲
+                        ┆ subscribes to order-placed-v1                     ┆ subscribes to customer-registered-v1
+┌─ modules/loyalty ─────┴───────────────────────────────────────────────────┴───┐
+│ infrastructure/subscribers: order-placed-subscriber, customer-registered-     │
+│                             subscriber                                        │
+└───────────────────────────────────────────────────────────────────────────────┘
 
 shared/   ← used by all (Money, Id, errors)    platform/ ← web, db, events (bus)    main/ ← wires everything
 Legend: ──► call (infrastructure → application/ports/input)    ┆ subscription (infrastructure/subscribers → application/ports/published)
@@ -331,6 +334,50 @@ TESTABLE SIDE                    HUMBLE SIDE
 
 ---
 
+#### Diagram 7: Event Flow (one per published contract)
+
+Where the project has events between modules, draw each one from the change to the reaction, with the transaction and the delivery guarantee marked:
+
+```
+EVENT FLOW — orders.order-placed.v1   (at least once)
+=================================================================
+
+  orders                                  platform/events                 loyalty
+  ──────                                  ───────────────                 ───────
+  PlaceOrder ─► Order.create              OutboxRelay.drain               OrderPlacedSubscriber
+                 records OrderPlaced        (after each commit,             │ idempotent: one award
+                     │                       and on a timer)                │ per order
+                     ▼                           │                          ▼
+  SqlOrderRepository.save ┌──────────────┐       │                        AwardPoints
+   ┌ one transaction ─────┤ orders       │       │ pending, in order        (loyalty's own use case)
+   │ orders, order_lines  │ orders_outbox├───────┼──► InProcessBus.publish ──┘
+   └──────────────────────┴──────────────┘       │    a failure: retried; given up and
+                                                 │    reported after the maximum of attempts
+```
+
+Mark what is missing as a violation: an event published by the use case after the commit (no outbox), an outbox table shared by several modules, a subscriber that is not idempotent.
+
+#### Diagram 8: Delivery (one image per entry point)
+
+Where the project ships, draw each entry point as the stage of the one `Dockerfile` that builds it, and where the migrations and the outbox relay run:
+
+```
+DELIVERY
+========
+
+  Dockerfile (project root)              compose.yaml / deploy/
+  ─────────────────────────              ──────────────────────
+  stage api ──► main/index (all modules) ──► service api: env from the environment, /data volume
+                 │ migrations at startup (one replica)
+                 │ outbox relay on a timer (in-process bus)
+  stage worker ─► main/worker            ──► only with an external broker: drains the outboxes
+  stage migrate ► main/migrate           ──► several replicas: run once before the rollout
+
+  Configuration: none in the image; validated by main/ at startup.
+```
+
+Mark a delivery file inside the code root (`delivery-placement`) or configuration baked into an image as a violation.
+
 ### Step 3: Save Diagrams
 
 Save diagrams to `docs/architecture/`:
@@ -340,6 +387,8 @@ Save diagrams to `docs/architecture/`:
 - `docs/architecture/diagrams.mmd` — Mermaid source files
 - `docs/architecture/boundaries.md` — Boundary map
 - `docs/architecture/humble-objects.md` — Humble Object breakdown
+- `docs/architecture/events.md` — One event flow per published contract (when there are events)
+- `docs/architecture/delivery.md` — Images, entry points, migrations and the relay (when the project ships)
 
 ### Step 4: Generate PlantUML (if requested)
 
@@ -371,3 +420,15 @@ package "customers" {
 2. Mermaid source code (always).
 3. List of files created in `docs/architecture/`.
 4. Any architectural issues visible in the diagrams (violations clearly marked).
+
+## Related skills
+
+How this skill fits with the others. Before: what should exist first. After: what usually comes next.
+
+**Before**
+
+- `/clean-architecture:check` — a clean graph is worth drawing
+- `/clean-architecture:review` — the structure it documents
+- `/clean-architecture:components` — the measured graph
+- `/clean-architecture:event` — the events that diagram 7 draws
+- `/clean-architecture:deploy` — the images that diagram 8 draws

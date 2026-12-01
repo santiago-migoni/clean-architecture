@@ -157,3 +157,18 @@ After creating/reviewing boundary files, provide:
 2. The interfaces created and where they live.
 3. The dependency direction enforced.
 4. Recommended boundary type with justification.
+
+## Related skills
+
+How this skill fits with the others. Before: what should exist first. After: what usually comes next.
+
+**Before**
+
+- `/clean-architecture:usecase` — the use case that needs something from another module
+- `/clean-architecture:migrate` — phase 0, when the modules come out of existing code
+
+**After**
+
+- `/clean-architecture:gateway` — a call: the caller's gateway against the other module's input port
+- `/clean-architecture:event` — a subscription: the publisher's contract and the subscriber
+- `/clean-architecture:components` — the cycle check once the modules depend on each other

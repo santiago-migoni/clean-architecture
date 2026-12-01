@@ -283,6 +283,8 @@ function toolLayerOf(args) {
     importedModule: v.importedModule,
     rule: v.rule,
     message: v.message,
+    fix: v.fix,
+    skill: v.skill,
   }));
 
   return {
@@ -308,7 +310,7 @@ function handleMessage(msg) {
     ok(id, {
       protocolVersion: '2024-11-05',
       capabilities: { tools: {} },
-      serverInfo: { name: 'clean-architecture', version: '1.2.0' },
+      serverInfo: { name: 'clean-architecture', version: '1.3.0' },
     });
     return;
   }

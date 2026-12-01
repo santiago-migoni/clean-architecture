@@ -93,3 +93,18 @@ After creating files, show:
 2. Which business rules are enforced at the entity level.
 3. Suggested tests to write.
 4. Any value objects identified for extraction.
+
+## Related skills
+
+How this skill fits with the others. Before: what should exist first. After: what usually comes next.
+
+**Before**
+
+- `/clean-architecture:init` — the module the entity belongs to
+- `/clean-architecture:migrate` — phase 1, when the rules come out of existing code
+
+**After**
+
+- `/clean-architecture:usecase` — the use case that loads, changes and saves it
+- `/clean-architecture:event` — when it records a domain event another module reacts to
+- `/clean-architecture:test` — its unit tests: zero mocks, zero I/O

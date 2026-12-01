@@ -88,6 +88,6 @@ export class TypeOrmOrderRepository implements IOrderRepository {
 
 ORM decorators (`@Entity`, `@Column`) move from the old model to `OrderRecord` in `infrastructure/`: the domain entity never carries them.
 
-## Phase 7 — enforcement
+## Phase 8 — enforcement
 
 Use the `eslint.config.js` of the `init` skill's TypeScript reference. During the migration set `boundaries/dependencies` to `1` (warn), so existing violations are visible without breaking the build, and raise it to `2` (error) once a module is migrated. `ca_scan` checks the same rules plus SQL table ownership.

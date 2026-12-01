@@ -1,6 +1,7 @@
 ---
 name: check
-description: "This skill should be used when the user asks to \"check the Dependency Rule\", \"scan for architecture violations\", \"find imports that point outward\", \"find cross-module imports\", \"verify the module boundaries\", or wants a full violation report with severities and fixes before a commit or review."
+description: "This skill should be used when the user asks to \"check the Dependency Rule\", \"scan for architecture violations\", \"find imports that point outward\", \"find cross-module imports\", \"verify the module boundaries\", \"find SQL, configuration or translations in the wrong layer\", \"find a Dockerfile inside the code\", or wants a full violation report with severities and fixes before a commit or review."
+argument-hint: "[path]"
 ---
 You are a Clean Architecture expert following Robert C. Martin's book *Clean Architecture: A Craftsman's Guide to Software Structure and Design*.
 
@@ -162,6 +163,7 @@ ARCHITECTURE RULE VIOLATION
   Issue: <importing layer> depends on <imported layer>  |  module "<a>" imports module "<b>" directly
   Detail: <specific description>
   Fix: <concrete action>
+  Skill: /clean-architecture:<the skill that fixes this rule, from Related skills > Fixes>
 
   Before (layer):
     import { SqlOrderRepository } from '../../infrastructure/gateways/sql-order-repository';
@@ -257,3 +259,29 @@ The goal is a 100% clean dependency graph. Every violation left unfixed is techn
 3. Manual fixes required with step-by-step instructions.
 4. Architectural health score.
 5. Recommended lint/tooling setup to prevent regressions (both axes).
+
+## Related skills
+
+How this skill fits with the others. Before: what should exist first. After: what usually comes next. Fixes: which skill corrects each finding.
+
+**Before**
+
+- `/clean-architecture:init` — the layout the scan expects
+
+**After**
+
+- `/clean-architecture:review` — the full scorecard, of which this is section 2
+- `/clean-architecture:diagram` — draw the graph once it is clean
+
+**Fixes**
+
+- `dependency-rule` → `/clean-architecture:usecase` — an output port in the inner layer, the implementation outside
+- `cross-module` → `/clean-architecture:boundary` — a call through a port owned by the caller, or an event
+- `published-contract` → `/clean-architecture:event` — a contract that imports only `shared/`
+- `sql-placement` → `/clean-architecture:gateway` — SQL only in gateways and `platform/db/`
+- `table-ownership` → `/clean-architecture:gateway` — ask the owner through its input port, or keep a copy
+- `config-placement` → `/clean-architecture:main` — read and validate the configuration once, in main/
+- `i18n-placement` → `/clean-architecture:presenter` — reason codes inside, words in the catalog beside the adapter (or `/clean-architecture:controller`)
+- `delivery-placement` → `/clean-architecture:deploy` — delivery files at the project root or `deploy/`
+- `cycles` → `/clean-architecture:components` — break the cycle; often a call becomes an event
+- legacy layout → `/clean-architecture:migrate` — the layer-first folders into modules

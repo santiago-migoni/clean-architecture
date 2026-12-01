@@ -1,6 +1,7 @@
 ---
 name: main
 description: "This skill should be used when the user asks to \"create the composition root\", \"wire the dependencies\", \"update main\", \"connect two modules\", \"add a new entry point (api, worker, cli)\", or to move object creation out of inner layers into the composition root (Clean Architecture Chapter 26)."
+argument-hint: "[entry point, e.g. api or worker]"
 ---
 You are a Clean Architecture expert following Robert C. Martin's book *Clean Architecture: A Craftsman's Guide to Software Structure and Design*.
 
@@ -118,3 +119,22 @@ After creating/updating Main:
 3. The cross-module links and the input port behind each.
 4. How to add a new use case, and how to add a new module (step-by-step).
 5. How to swap an implementation (e.g., switch from PostgreSQL to DynamoDB).
+
+## Related skills
+
+How this skill fits with the others. Before: what should exist first. After: what usually comes next.
+
+**Before**
+
+- `/clean-architecture:init` — the composition root the scaffold creates
+- `/clean-architecture:controller` — the adapters it wires
+- `/clean-architecture:presenter` — one per request
+- `/clean-architecture:gateway` — the gateways and the connection they receive
+- `/clean-architecture:event` — the relay and the subscriptions
+- `/clean-architecture:migrate` — phases 6 and 7: wiring and configuration of existing code
+
+**After**
+
+- `/clean-architecture:test` — the test composition root and the configuration tests
+- `/clean-architecture:deploy` — one image per entry point
+- `/clean-architecture:check` — `config-placement` and construction outside main/

@@ -113,6 +113,8 @@ Source files in any other language (Java, Kotlin, C#, …) are **reported as not
 
 The skills are language-neutral: each `SKILL.md` holds the workflow and the checklist, and the code is in `skills/<skill>/references/{typescript,python,go}.md` (plus `sql.md` for the gateway), one complete example per language on the same `orders`/`customers` domain (plus `loyalty`, which reacts to the events of both, in the `event` skill). Claude reads only the reference for the project's language. Every code block there must parse with its language's own parser (`node scripts/check-snippets.mjs`, run in CI with `--strict`), so the examples use concrete names, never placeholders.
 
+Every skill ends with **Related skills**: what should exist before it, what usually comes next, and, for the audits (`check`, `review`, `solid`, `components`), which skill fixes each finding. Every violation that `ca_scan`, `ca-scan` and the hook report names that skill too (`Skill: /clean-architecture:gateway`).
+
 Each profile is verified against its example in [`examples/<language>/`](examples) (SQL against the Go example, whose queries and migrations are `.sql` files): a real application with its own tests, which `verify:example` scans clean and then with planted violations. Adding a language means adding a profile, its example and its checks — the rules themselves do not change.
 
 ## Command line: `ca-scan`
@@ -120,10 +122,10 @@ Each profile is verified against its example in [`examples/<language>/`](example
 The same checks as the `ca_scan` and `ca_cycles` tools, without Claude Code, for CI and the terminal: both axes, SQL placement and table ownership, configuration and i18n placement, and cycles between components. Node.js only, no dependencies.
 
 ```bash
-npx --yes --package=github:santiago-migoni/clean-architecture#v1.2.0 ca-scan . --strict
+npx --yes --package=github:santiago-migoni/clean-architecture#v1.3.0 ca-scan . --strict
 ```
 
-Options: `--json` (the full report), `--strict` (warnings fail too). Exit codes: `0` clean, `1` violations or cycles, `2` not reliable (no file in the layout, a legacy layout, or code in a language without a profile), `64` bad usage. The command is pinned to the `v1.2.0` tag, so CI is reproducible; change the tag when you update the plugin. A ready GitHub Actions job is in the `init` skill's references.
+Options: `--json` (the full report), `--strict` (warnings fail too). Exit codes: `0` clean, `1` violations or cycles, `2` not reliable (no file in the layout, a legacy layout, or code in a language without a profile), `64` bad usage. The command is pinned to the `v1.3.0` tag, so CI is reproducible; change the tag when you update the plugin. A ready GitHub Actions job is in the `init` skill's references.
 
 Native linters for faster feedback in the editor — ESLint with `eslint-plugin-boundaries`, import-linter, go-arch-lint — are configured in the same references, and `scripts/check-linters.mjs` proves each configuration in both directions in this repository's CI.
 

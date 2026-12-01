@@ -535,6 +535,38 @@ try {
       fm ? fm.split('\n')[0] : '(no frontmatter)');
   }
 
+  // Skills point to each other: every skill but `rules` (which lists them all) ends with "Related skills", whose
+  // Before / After say what comes around it and whose Fixes say which skill corrects each finding of an audit.
+  console.log('\n[8b] every skill says which skills come before and after it, and the links hold');
+  const skillNames = readdirSync(SKILLS).filter((n) => existsSync(join(SKILLS, n, 'SKILL.md'))).sort();
+  const related = {};
+  for (const name of skillNames) {
+    const md = readFileSync(join(SKILLS, name, 'SKILL.md'), 'utf8');
+    const named = [...md.matchAll(/\/clean-architecture:([a-z]+)/g)].map((m) => m[1]);
+    const unknown = [...new Set(named.filter((n) => !skillNames.includes(n)))];
+    check(`skills/${name}: every /clean-architecture:<skill> it names exists`, unknown.length === 0, unknown.join(', '));
+    if (name === 'rules') continue;
+    const section = md.split(/^## Related skills$/m)[1] ?? '';
+    const part = (title) => [...(section.split(new RegExp(`^\\*\\*${title}\\*\\*$`, 'm'))[1] ?? '').split(/^\*\*/m)[0]
+      .matchAll(/^- .*?\/clean-architecture:([a-z]+)/gm)].map((m) => m[1]);
+    related[name] = { section, before: part('Before'), after: part('After'), fixes: part('Fixes') };
+    check(`skills/${name}: ends with "Related skills", with a Before or an After`,
+      section !== '' && related[name].before.length + related[name].after.length > 0, section ? '(no Before or After item)' : '(no section)');
+  }
+  const oneWay = Object.entries(related).flatMap(([a, r]) => [...r.before, ...r.after]
+    .filter((b) => related[b] && !related[b].section.includes(`/clean-architecture:${a}`)).map((b) => `${a} → ${b}`));
+  check('Related skills read both ways: a skill named in another\'s Before or After names it back', oneWay.length === 0, oneWay.join(', '));
+  const engineRules = [...new Set([...readFileSync(join(ROOT, 'src/lib/architecture.js'), 'utf8').matchAll(/rule: '([a-z-]+)'/g)].map((m) => m[1])), 'i18n-placement'];
+  const checkFixes = related.check?.section.split(/^\*\*Fixes\*\*$/m)[1] ?? '';
+  const fixedBy = Object.fromEntries([...checkFixes.matchAll(/^- `([a-z0-9-]+)` → `\/clean-architecture:([a-z]+)`/gm)].map((m) => [m[1], m[2]]));
+  const unfixed = engineRules.filter((r) => !fixedBy[r]);
+  check('check says which skill fixes every rule the engine reports', unfixed.length === 0, unfixed.join(', '));
+  // The reports name the same skill as check: the engine's table and check's Fixes list are one table.
+  const { SKILL_FOR_RULE } = await import(join(ROOT, 'src/lib/architecture.js'));
+  const differ = [...new Set([...Object.keys(SKILL_FOR_RULE), ...engineRules])]
+    .filter((r) => SKILL_FOR_RULE[r] !== fixedBy[r]).map((r) => `${r}: engine ${SKILL_FOR_RULE[r]}, check ${fixedBy[r]}`);
+  check('every report names the skill check names for its rule (SKILL_FOR_RULE = check\'s Fixes)', differ.length === 0, differ.join('; '));
+
   // ── 10. the ca-scan CLI, for CI ─────────────────────────────────────────────────────────
   console.log('\n[10] the ca-scan CLI runs the same checks with exit codes CI can use');
   const CLI = join(ROOT, 'src/cli.js');
@@ -542,8 +574,9 @@ try {
   const cleanRun = cli(EXAMPLE);
   check('ca-scan: a compliant project exits 0', cleanRun.status === 0 && /0 violation\(s\)/.test(cleanRun.stdout), cleanRun.stdout + cleanRun.stderr);
   const badRun = cli(bad);
-  check('ca-scan: violations exit 1 and are printed with rule, file and fix',
-    badRun.status === 1 && /dependency-rule/.test(badRun.stdout) && /cross-module/.test(badRun.stdout) && /Fix:/.test(badRun.stdout),
+  check('ca-scan: violations exit 1 and are printed with rule, file, fix and the skill that fixes it',
+    badRun.status === 1 && /dependency-rule/.test(badRun.stdout) && /cross-module/.test(badRun.stdout) && /Fix:/.test(badRun.stdout) &&
+      /Skill: \/clean-architecture:usecase/.test(badRun.stdout) && /Skill: \/clean-architecture:boundary/.test(badRun.stdout),
     `exit ${badRun.status}: ${badRun.stdout.slice(0, 300)}`);
   const json = cli(bad, '--json');
   let parsed = null;

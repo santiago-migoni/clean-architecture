@@ -1,6 +1,7 @@
 ---
 name: review
-description: "This skill should be used when the user asks for a \"full Clean Architecture review\", an \"architecture audit\", an \"architecture scorecard\", \"how clean is this codebase\", or a prioritized list of architectural improvements covering structure, Dependency Rule, entities, use cases, adapters, SOLID, components, tests, main and boundaries."
+description: "This skill should be used when the user asks for a \"full Clean Architecture review\", an \"architecture audit\", an \"architecture scorecard\", \"how clean is this codebase\", or a prioritized list of architectural improvements covering structure, Dependency Rule, entities, use cases, adapters, SOLID, components, tests, main, configuration, translations, delivery, boundaries and events between modules."
+argument-hint: "[path]"
 ---
 You are a Clean Architecture expert following Robert C. Martin's book *Clean Architecture: A Craftsman's Guide to Software Structure and Design*.
 
@@ -240,3 +241,29 @@ If significant restructuring is needed, provide a phased migration plan:
 
 ## Output
 The full scorecard, all violations with file:line references, prioritized recommendations, and the quick win list.
+
+## Related skills
+
+How this skill fits with the others. Before: what should exist first. After: what usually comes next. Fixes: which skill corrects each finding.
+
+**Before**
+
+- `/clean-architecture:check` — section 2 is its scan
+
+**After**
+
+- `/clean-architecture:migrate` — when the score calls for restructuring
+- `/clean-architecture:diagram` — to document the structure it reviewed
+
+**Fixes**
+
+- section 1 → `/clean-architecture:init` — layout and module names (or `/clean-architecture:migrate`)
+- section 2 → `/clean-architecture:check` — each violation and its fix
+- section 3 → `/clean-architecture:entity` — entity quality
+- section 4 → `/clean-architecture:usecase` — use case design
+- section 5 → `/clean-architecture:controller` — adapters (and `/clean-architecture:presenter`, `/clean-architecture:gateway`)
+- section 6 → `/clean-architecture:solid` — SOLID
+- section 7 → `/clean-architecture:components` — component principles
+- section 8 → `/clean-architecture:test` — test architecture
+- section 9 → `/clean-architecture:main` — composition root (and `/clean-architecture:deploy` for delivery)
+- section 10 → `/clean-architecture:boundary` — boundaries (and `/clean-architecture:event` for events)
