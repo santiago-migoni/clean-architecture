@@ -1,6 +1,7 @@
 ---
 name: diagram
 description: "This skill should be used when the user asks to \"draw the architecture\", \"generate architecture diagrams\", \"show the module map\", \"show the dependency graph\", \"create a Mermaid diagram of the layers\", or to document the current structure in docs/architecture/."
+argument-hint: "[path]"
 ---
 You are a Clean Architecture expert following Robert C. Martin's book *Clean Architecture: A Craftsman's Guide to Software Structure and Design*.
 
@@ -371,3 +372,13 @@ package "customers" {
 2. Mermaid source code (always).
 3. List of files created in `docs/architecture/`.
 4. Any architectural issues visible in the diagrams (violations clearly marked).
+
+## Related skills
+
+How this skill fits with the others. Before: what should exist first. After: what usually comes next.
+
+**Before**
+
+- `/clean-architecture:check` — a clean graph is worth drawing
+- `/clean-architecture:review` — the structure it documents
+- `/clean-architecture:components` — the measured graph

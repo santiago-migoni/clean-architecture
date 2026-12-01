@@ -116,3 +116,19 @@ After creating files, show:
 1. The interface definition and which use cases depend on it.
 2. The field mapping between domain entity and persistence model.
 3. Which tests use the in-memory gateway vs. the real implementation.
+
+## Related skills
+
+How this skill fits with the others. Before: what should exist first. After: what usually comes next.
+
+**Before**
+
+- `/clean-architecture:usecase` — the port it implements
+- `/clean-architecture:boundary` — for a gateway that calls another module
+- `/clean-architecture:migrate` — phase 4, when the SQL comes out of existing code
+
+**After**
+
+- `/clean-architecture:event` — when the entity it saves records events: the outbox
+- `/clean-architecture:main` — inject the connection and wire it
+- `/clean-architecture:test` — integration tests against a real database, and the in-memory contract

@@ -133,3 +133,21 @@ After creating files, show:
 4. Which optional pieces were created and which trigger justified each.
 5. Any cross-module port introduced and where it is implemented.
 6. Suggested edge cases to test.
+
+## Related skills
+
+How this skill fits with the others. Before: what should exist first. After: what usually comes next.
+
+**Before**
+
+- `/clean-architecture:entity` — the rules it orchestrates
+- `/clean-architecture:migrate` — phases 2 and 3, when the logic comes out of existing services
+
+**After**
+
+- `/clean-architecture:gateway` — the repository behind its output port
+- `/clean-architecture:controller` — the delivery input that calls it
+- `/clean-architecture:presenter` — only when it has an Output Port
+- `/clean-architecture:boundary` — when it needs an answer from another module
+- `/clean-architecture:event` — when another module must react to what it did
+- `/clean-architecture:test` — its tests with in-memory gateways

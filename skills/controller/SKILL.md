@@ -104,3 +104,18 @@ After creating files, show:
 2. How they map to the Use Case Request Model.
 3. What the controller does NOT do (to clarify boundaries).
 4. How to test the controller in isolation (mock the use case input port).
+
+## Related skills
+
+How this skill fits with the others. Before: what should exist first. After: what usually comes next.
+
+**Before**
+
+- `/clean-architecture:usecase` — the interactor or input port it calls
+- `/clean-architecture:migrate` — phase 5, when a fat controller is thinned out
+
+**After**
+
+- `/clean-architecture:presenter` — when the use case formats its output through an Output Port
+- `/clean-architecture:main` — wire it and register its route
+- `/clean-architecture:test` — its unit test, with the use case faked

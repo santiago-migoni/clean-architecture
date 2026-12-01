@@ -96,3 +96,22 @@ The complete, tested application is in `examples/<language>` of the plugin.
 1. The files created, by module and layer.
 2. The edge added between the modules (B → A's contract), and the cycle check.
 3. The delivery guarantee (at least once), the maximum of attempts, and how a given-up event is reported.
+
+## Related skills
+
+How this skill fits with the others. Before: what should exist first. After: what usually comes next.
+
+**Before**
+
+- `/clean-architecture:boundary` — call or event: decide first
+- `/clean-architecture:entity` — the entity that records the domain event
+- `/clean-architecture:gateway` — the repository that writes the outbox
+- `/clean-architecture:usecase` — the use case whose save stores the event
+- `/clean-architecture:migrate` — phase 7, when a call only announced a fact
+
+**After**
+
+- `/clean-architecture:main` — the relay, the bus and the subscriptions
+- `/clean-architecture:test` — the entity, the outbox, the relay and the subscriber
+- `/clean-architecture:deploy` — where the relay runs: the api, or a worker with an external broker
+- `/clean-architecture:check` — `published-contract`, `cross-module`, `table-ownership` and cycles

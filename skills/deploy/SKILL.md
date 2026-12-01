@@ -80,3 +80,19 @@ The complete, tested application is in `examples/<language>` of the plugin; CI b
 2. The entry points and their stages.
 3. Where the migrations and the outbox relay run, and why.
 4. The commands to build and run each image.
+
+## Related skills
+
+How this skill fits with the others. Before: what should exist first. After: what usually comes next.
+
+**Before**
+
+- `/clean-architecture:main` — the entry points it packages
+- `/clean-architecture:test` — a green suite before an image is built
+- `/clean-architecture:init` — the project root where the files live
+
+**After**
+
+- `/clean-architecture:check` — `delivery-placement`
+- `/clean-architecture:event` — a worker for the relay when the bus is an external broker
+- `/clean-architecture:migrate` — a project that keeps delivery files inside the code

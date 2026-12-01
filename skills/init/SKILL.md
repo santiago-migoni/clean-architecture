@@ -159,3 +159,15 @@ After creating all files, provide a summary table showing:
 - Each module and layer, and what was created
 - The dependency map for this specific project (layers and modules)
 - Next steps (e.g., "run `/clean-architecture:entity <module>/Order` to create your first entity"; when the app has an entry point to ship, `/clean-architecture:deploy` creates the `Dockerfile`, `.dockerignore` and `compose.yaml` at the project root — never during the scaffold)
+
+## Related skills
+
+How this skill fits with the others. Before: what should exist first. After: what usually comes next.
+
+**After**
+
+- `/clean-architecture:entity` — the first entity of the first module
+- `/clean-architecture:main` — the composition root grows with every module and entry point
+- `/clean-architecture:deploy` — the `Dockerfile` and compose file, once there is an entry point to ship — never during the scaffold
+- `/clean-architecture:check` — the scan the CI job runs from the first commit
+- `/clean-architecture:migrate` — when there is code to bring into the layout, not an empty repository

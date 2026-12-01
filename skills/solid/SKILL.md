@@ -170,3 +170,18 @@ Provide:
 2. All violations with file:line, description, and recommended fix.
 3. A prioritized fix list (most critical first).
 4. Code showing before/after for each fix applied.
+
+## Related skills
+
+How this skill fits with the others. Before: what should exist first. After: what usually comes next. Fixes: which skill corrects each finding.
+
+**Before**
+
+- `/clean-architecture:review` — section 6 points here
+
+**Fixes**
+
+- SRP → `/clean-architecture:usecase` — one use case per reason to change
+- OCP, LSP → `/clean-architecture:boundary` — a Strategy or a plugin behind an interface
+- ISP → `/clean-architecture:usecase` — ports sized to the use case that needs them
+- DIP → `/clean-architecture:main` — the concrete class built and injected only in main/

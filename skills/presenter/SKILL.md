@@ -107,3 +107,18 @@ After creating files, show:
 1. The Humble Object split: what's testable vs. what's humble.
 2. The mapping from Response Model fields → View Model fields.
 3. How to test the presenter in isolation.
+
+## Related skills
+
+How this skill fits with the others. Before: what should exist first. After: what usually comes next.
+
+**Before**
+
+- `/clean-architecture:usecase` — the Output Port it implements
+- `/clean-architecture:controller` — the controller that runs the use case
+- `/clean-architecture:migrate` — phase 5
+
+**After**
+
+- `/clean-architecture:main` — build one per request in the composition root
+- `/clean-architecture:test` — its tests, without an HTTP stack
